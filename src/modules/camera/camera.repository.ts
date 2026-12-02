@@ -235,7 +235,7 @@ export class CameraRepository {
       }
 
       return tx.camera.update({
-        where: { id },
+        where: { id, deletedAt: null },
         data: updateData,
         include: {
           config: true,
@@ -247,7 +247,7 @@ export class CameraRepository {
 
   async updateCameraStatus(id: string, status: string) {
     return (this.db as any).camera.update({
-      where: { id },
+      where: { id, deletedAt: null },
       data: { status },
       include: {
         config: true,
@@ -381,11 +381,20 @@ export class CameraRepository {
   }
 
   async findCameraStreamById(id: string) {
-    return (this.db as any).cameraStream.findUnique({
-      where: { id },
+    return (this.db as any).cameraStream.findFirst({
+      where: {
+        id,
+        camera: { deletedAt: null },
+      },
       include: {
         camera: {
-          select: { id: true, name: true, code: true, siteId: true },
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            siteId: true,
+            deletedAt: true,
+          },
         },
       },
     });
@@ -432,7 +441,7 @@ export class CameraRepository {
     return (this.db as any).$transaction(
       [
         (this.db as any).camera.update({
-          where: { id },
+          where: { id, deletedAt: null },
           data: { status },
         }),
         (this.db as any).cameraHealthLog.create({

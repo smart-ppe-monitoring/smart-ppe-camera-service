@@ -31,6 +31,7 @@ import {
   AUDIT_ACTION,
   AUDIT_TARGET_TYPE,
 } from "../../common/constants/audit-log.constant";
+import { resolveAndPinStreamHost } from "../../common/helpers/url.helper";
 
 export interface UserContext {
   id?: string;
@@ -238,18 +239,39 @@ export type StreamPinger = (
   timeoutMs?: number,
 ) => Promise<StreamPingResult>;
 
+function sanitizePingSocketError(err: any): string {
+  const code = typeof err?.code === "string" ? err.code : "";
+  switch (code) {
+    case "ECONNREFUSED":
+      return "Camera stream từ chối kết nối";
+    case "ETIMEDOUT":
+      return "Kết nối tới camera stream quá thời gian chờ";
+    case "EHOSTUNREACH":
+    case "ENETUNREACH":
+      return "Không thể định tuyến tới máy chủ camera stream";
+    case "ENOTFOUND":
+    case "EAI_AGAIN":
+      return "Không thể phân giải tên miền camera stream";
+    default:
+      return "Không thể kết nối tới stream camera";
+  }
+}
+
 /**
- * SEC-25: Kiểm tra kết nối TCP socket thực tế tới camera stream endpoint (host:port)
- * thay vì sinh số ngẫu nhiên giả mạo trạng thái ONLINE.
+ * SEC-25 & CAM-P1-01: Kiểm tra kết nối TCP socket thực tế tới camera stream endpoint (host:port)
+ * kèm SSRF DNS pinning chống DNS rebinding và che lỗi hệ điều hành thô.
  */
 export async function probeStreamConnection(
   streamUrl: string,
   timeoutMs = 2000,
+  dnsLookup?: (
+    host: string,
+    options: { all: boolean },
+  ) => Promise<Array<{ address: string; family?: number }>>,
 ): Promise<StreamPingResult> {
   const startTime = Date.now();
   try {
     const parsed = new URL(streamUrl);
-    const host = parsed.hostname;
     let port = parsed.port ? parseInt(parsed.port, 10) : undefined;
     if (!port || Number.isNaN(port)) {
       if (parsed.protocol === "http:" || parsed.protocol === "ws:") {
@@ -260,6 +282,8 @@ export async function probeStreamConnection(
         port = 554;
       }
     }
+
+    const pinnedIp = await resolveAndPinStreamHost(parsed.hostname, dnsLookup);
 
     return await new Promise<StreamPingResult>((resolve) => {
       const socket = new net.Socket();
@@ -293,17 +317,24 @@ export async function probeStreamConnection(
         finish({
           reachable: false,
           latencyMs: null,
-          errorMessage: `Không thể kết nối tới stream camera: ${err.message}`,
+          errorMessage: sanitizePingSocketError(err),
         });
       });
 
-      socket.connect(port, host);
+      socket.connect({ port, host: pinnedIp });
     });
   } catch (err: any) {
+    const code = err?.message || "";
+    const isBlockedSsrf =
+      code === "BLOCKED_STREAM_HOST" ||
+      code === "BLOCKED_STREAM_IP" ||
+      code === "BLOCKED_STREAM_RESOLVED_IP";
     return {
       reachable: false,
       latencyMs: null,
-      errorMessage: `Lỗi phân tích URL stream: ${err.message || String(err)}`,
+      errorMessage: isBlockedSsrf
+        ? "Địa chỉ stream bị chặn bởi chính sách bảo mật (SSRF)"
+        : "Lỗi kiểm tra kết nối stream camera",
     };
   }
 }
@@ -508,7 +539,7 @@ export class CameraService {
       },
     });
 
-    return deleted;
+    return sanitizeCameraEntity(deleted);
   }
 
   /**
@@ -770,7 +801,7 @@ export class CameraService {
 
   async findCameraStreamById(id: string, userContext?: UserContext) {
     const stream = await this.repository.findCameraStreamById(id);
-    if (!stream) {
+    if (!stream || stream.camera?.deletedAt) {
       throw new AppError(
         "Không tìm thấy luồng stream của camera",
         404,
@@ -869,7 +900,7 @@ export class CameraService {
       },
     });
 
-    return deleted;
+    return sanitizeStreamEntity(deleted);
   }
 
   // ── Health Probe & Ping Operations ─────────────────────────────────────────

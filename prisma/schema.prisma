@@ -13,7 +13,7 @@ model Camera {
   siteId      String    @map("site_id") @db.Uuid
   zoneId      String?   @map("zone_id") @db.Uuid
   name        String    @db.VarChar(150)
-  code        String    @unique @db.VarChar(50)
+  code        String    @db.VarChar(50)
   sourceType  String    @default("RTSP") @map("source_type") @db.VarChar(30)
   streamUrl   String    @map("stream_url") @db.Text
   status      String    @default("OFFLINE") @db.VarChar(30)
@@ -27,6 +27,7 @@ model Camera {
   config     CameraConfig?
   healthLogs CameraHealthLog[]
 
+  @@index([code])
   @@index([siteId, status])
   @@index([deletedAt])
   @@index([createdAt])
