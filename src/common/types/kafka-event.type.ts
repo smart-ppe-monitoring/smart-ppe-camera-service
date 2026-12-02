@@ -7,10 +7,6 @@ import {
   ppeViolationDetectedKafkaEventSchema,
   ppeIncidentResolvedPayloadSchema,
   ppeIncidentResolvedKafkaEventSchema,
-  ppeCameraStatusChangedPayloadSchema,
-  ppeCameraStatusChangedKafkaEventSchema,
-  ppeSiteAlertTriggeredPayloadSchema,
-  ppeSiteAlertTriggeredKafkaEventSchema,
   ppeSiteDeletedPayloadSchema,
   ppeSiteDeletedKafkaEventSchema,
   ppeZoneDeletedPayloadSchema,
@@ -43,20 +39,6 @@ export type PPEIncidentResolvedKafkaEvent = z.infer<
   typeof ppeIncidentResolvedKafkaEventSchema
 >;
 
-export type PPECameraStatusChangedPayload = z.infer<
-  typeof ppeCameraStatusChangedPayloadSchema
->;
-export type PPECameraStatusChangedKafkaEvent = z.infer<
-  typeof ppeCameraStatusChangedKafkaEventSchema
->;
-
-export type PPESiteAlertTriggeredPayload = z.infer<
-  typeof ppeSiteAlertTriggeredPayloadSchema
->;
-export type PPESiteAlertTriggeredKafkaEvent = z.infer<
-  typeof ppeSiteAlertTriggeredKafkaEventSchema
->;
-
 export type PPESiteDeletedPayload = z.infer<typeof ppeSiteDeletedPayloadSchema>;
 export type PPESiteDeletedKafkaEvent = z.infer<
   typeof ppeSiteDeletedKafkaEventSchema
@@ -73,8 +55,6 @@ export type PPEZoneDeletedKafkaEvent = z.infer<
 export interface KafkaTopicPayloadMap {
   "ppe.violation.detected": PPEViolationDetectedPayload;
   "ppe.incident.resolved": PPEIncidentResolvedPayload;
-  "ppe.camera.status_changed": PPECameraStatusChangedPayload;
-  "ppe.site.alert_triggered": PPESiteAlertTriggeredPayload;
   "ppe.site.deleted": PPESiteDeletedPayload;
   "ppe.zone.deleted": PPEZoneDeletedPayload;
 }
