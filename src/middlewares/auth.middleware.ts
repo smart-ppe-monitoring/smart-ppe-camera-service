@@ -4,6 +4,7 @@ import { jwtConfig } from "../config/jwt.config";
 import { AppError } from "../common/errors/app-error";
 import { ERROR_CODE } from "../common/errors/error-code";
 import { JWT_PURPOSE, JWT_ALGORITHM } from "../common/constants/jwt.constant";
+import { defaultJwksResolver } from "../common/helpers/jwks.helper";
 
 export function extractTokenFromRequest(req: Request): string | undefined {
   let token = req.cookies?.accessToken;
@@ -48,7 +49,7 @@ export async function authMiddleware(
       return;
     }
 
-    const { alg } = decoded.header;
+    const { alg, kid } = decoded.header;
     let payload: any;
 
     if (alg !== JWT_ALGORITHM.RS256) {
@@ -62,7 +63,8 @@ export async function authMiddleware(
       return;
     }
 
-    if (!jwtConfig.publicKey) {
+    const jwksUri = (jwtConfig as any).authJwksUrl as string | undefined;
+    if (!jwtConfig.publicKey && !jwksUri) {
       next(
         new AppError(
           "Cấu hình khóa công khai RS256 chưa sẵn sàng",
@@ -73,17 +75,44 @@ export async function authMiddleware(
       return;
     }
 
-    payload = jwt.verify(token, jwtConfig.publicKey, {
-      algorithms: [JWT_ALGORITHM.RS256],
-    });
+    const kidStr = typeof kid === "string" ? kid : undefined;
+    if (jwtConfig.publicKey) {
+      try {
+        payload = jwt.verify(token, jwtConfig.publicKey, {
+          algorithms: [JWT_ALGORITHM.RS256],
+        });
+      } catch (verifyErr) {
+        if (kidStr && jwksUri) {
+          const refreshedKey = await defaultJwksResolver.resolveKey(
+            jwksUri,
+            kidStr,
+            true,
+          );
+          payload = jwt.verify(token, refreshedKey, {
+            algorithms: [JWT_ALGORITHM.RS256],
+          });
+        } else {
+          throw verifyErr;
+        }
+      }
+    } else if (jwksUri) {
+      const resolvedKey = await defaultJwksResolver.resolveKey(jwksUri, kidStr);
+      payload = jwt.verify(token, resolvedKey, {
+        algorithms: [JWT_ALGORITHM.RS256],
+      });
+    }
 
     if (!payload || typeof payload !== "object") {
       next(new AppError("Token không hợp lệ", 401, ERROR_CODE.UNAUTHORIZED));
       return;
     }
 
-    // SEC-02: Isolate purpose claims - reject 2FA temp tokens on business endpoints
-    if (payload.purpose && payload.purpose !== JWT_PURPOSE.ACCESS) {
+    // SEC-02: Isolate purpose claims - fail-closed when purpose missing or non-ACCESS
+    if (
+      payload.type === "TEMP" ||
+      !payload.purpose ||
+      payload.purpose !== JWT_PURPOSE.ACCESS
+    ) {
       next(
         new AppError(
           "Token không có quyền truy cập API nghiệp vụ",

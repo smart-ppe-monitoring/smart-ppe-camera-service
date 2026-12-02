@@ -16,7 +16,6 @@ import {
   requestIdMiddleware,
   requireGatewayOrigin,
 } from "./middlewares/request-id.middleware";
-import { maintenanceGuard } from "./middlewares/maintenance.middleware";
 import { envConfig } from "./config/env.config";
 import { cameraPrisma } from "./database/camera.client";
 import { buildOpenApiSpec } from "./config/openapi/openapi.registry";
@@ -145,14 +144,12 @@ cameraApp.use(
   "/api/v1/cameras",
   requireGatewayOrigin,
   rateLimitMiddleware,
-  maintenanceGuard(),
   cameraRouter,
 );
 cameraApp.use(
   "/cameras",
   requireGatewayOrigin,
   rateLimitMiddleware,
-  maintenanceGuard(),
   cameraRouter,
 );
 
@@ -160,14 +157,12 @@ cameraApp.use(
   "/api/v1/camera-streams",
   requireGatewayOrigin,
   rateLimitMiddleware,
-  maintenanceGuard(),
   cameraStreamRouter,
 );
 cameraApp.use(
   "/camera-streams",
   requireGatewayOrigin,
   rateLimitMiddleware,
-  maintenanceGuard(),
   cameraStreamRouter,
 );
 

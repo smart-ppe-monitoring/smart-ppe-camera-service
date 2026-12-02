@@ -14,6 +14,7 @@ describe("GRP-P0-01 & GRP-P0-04: Camera production env & M2M deletion events", (
         "postgresql://ppe_camera_user:pass@ppe-postgres:5432/ppe_camera_db",
       CORS_ALLOWED_ORIGINS: "https://fe-ppe.vercel.app",
       AUTH_JWKS_URL: "http://identity-service:9999/.well-known/jwks.json",
+      GATEWAY_INTERNAL_SECRET: "g".repeat(32),
     });
 
     assert.equal(parsed.success, true);

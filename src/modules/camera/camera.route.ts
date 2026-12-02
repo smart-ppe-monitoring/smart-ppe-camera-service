@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { cameraController } from "./camera.controller";
 import { authMiddleware } from "../../middlewares/auth.middleware";
+import { maintenanceGuard } from "../../middlewares/maintenance.middleware";
 import { requireInternalServiceToken } from "../../middlewares/internal-auth.middleware";
 import { requirePermission } from "../../middlewares/permission.middleware";
 import { validate } from "../../middlewares/validate.middleware";
@@ -31,6 +32,7 @@ export const cameraRouter = Router();
 cameraRouter.get(
   "/",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_READ),
   validate(cameraQuerySchema, "query"),
   cameraController.findAllCameras,
@@ -39,6 +41,7 @@ cameraRouter.get(
 cameraRouter.get(
   "/status-counts",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_READ),
   validate(cameraStatusCountsQuerySchema, "query"),
   cameraController.getStatusCounts,
@@ -47,6 +50,7 @@ cameraRouter.get(
 cameraRouter.get(
   "/counts-by-site",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_READ),
   validate(cameraCountsBySiteQuerySchema, "query"),
   cameraController.getCountsBySite,
@@ -84,6 +88,7 @@ cameraRouter.post(
 cameraRouter.post(
   "/",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_MANAGE),
   validate(createCameraSchema),
   cameraController.createCamera,
@@ -92,6 +97,7 @@ cameraRouter.post(
 cameraRouter.get(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_READ),
   validate(cameraIdParamSchema, "params"),
   cameraController.findCameraById,
@@ -100,6 +106,7 @@ cameraRouter.get(
 cameraRouter.put(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_MANAGE),
   validate(cameraIdParamSchema, "params"),
   validate(updateCameraSchema),
@@ -109,6 +116,7 @@ cameraRouter.put(
 cameraRouter.delete(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_MANAGE),
   validate(cameraIdParamSchema, "params"),
   cameraController.deleteCamera,
@@ -118,6 +126,7 @@ cameraRouter.delete(
 cameraRouter.get(
   "/:id/config",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_READ),
   validate(cameraIdParamSchema, "params"),
   cameraController.getCameraConfig,
@@ -126,6 +135,7 @@ cameraRouter.get(
 cameraRouter.put(
   "/:id/config",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_MANAGE),
   validate(cameraIdParamSchema, "params"),
   validate(updateCameraConfigSchema),
@@ -135,6 +145,7 @@ cameraRouter.put(
 cameraRouter.delete(
   "/:id/config",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_MANAGE),
   validate(cameraIdParamSchema, "params"),
   cameraController.clearCameraConfig,
@@ -144,6 +155,7 @@ cameraRouter.delete(
 cameraRouter.post(
   "/:id/config/reset",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_MANAGE),
   validate(cameraIdParamSchema, "params"),
   cameraController.resetCameraConfig,
@@ -153,6 +165,7 @@ cameraRouter.post(
 cameraRouter.get(
   "/:id/streams",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_READ),
   validate(cameraIdParamSchema, "params"),
   cameraController.getCameraStreams,
@@ -161,6 +174,7 @@ cameraRouter.get(
 cameraRouter.post(
   "/:id/streams",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_MANAGE),
   validate(cameraIdParamSchema, "params"),
   validate(createCameraStreamSchema.omit({ cameraId: true })),
@@ -171,6 +185,7 @@ cameraRouter.post(
 cameraRouter.get(
   "/:id/health-logs",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_READ),
   validate(cameraIdParamSchema, "params"),
   validate(cameraHealthLogQuerySchema, "query"),
@@ -181,6 +196,7 @@ cameraRouter.post(
   "/:id/ping",
   pingRateLimitMiddleware,
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_MANAGE),
   validate(cameraIdParamSchema, "params"),
   cameraController.pingCamera,
@@ -192,6 +208,7 @@ export const cameraStreamRouter = Router();
 cameraStreamRouter.post(
   "/",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_MANAGE),
   validate(createCameraStreamDirectSchema),
   cameraController.createCameraStreamDirect,
@@ -200,6 +217,7 @@ cameraStreamRouter.post(
 cameraStreamRouter.get(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_READ),
   validate(streamIdParamSchema, "params"),
   cameraController.findCameraStreamById,
@@ -208,6 +226,7 @@ cameraStreamRouter.get(
 cameraStreamRouter.put(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_MANAGE),
   validate(streamIdParamSchema, "params"),
   validate(updateCameraStreamSchema),
@@ -217,6 +236,7 @@ cameraStreamRouter.put(
 cameraStreamRouter.delete(
   "/:id",
   authMiddleware,
+  maintenanceGuard(),
   requirePermission(PERMISSIONS.PPE_CAMERA_MANAGE),
   validate(streamIdParamSchema, "params"),
   cameraController.deleteCameraStream,
