@@ -21,6 +21,8 @@ import {
   cameraCountsBySiteQuerySchema,
   internalActiveStreamsQuerySchema,
   internalCameraLookupQuerySchema,
+  internalSiteDeletedEventSchema,
+  internalZoneDeletedEventSchema,
 } from "./camera.validation";
 
 // ── Camera Routes (/api/v1/cameras) ──────────────────────────────────────────
@@ -63,6 +65,20 @@ cameraRouter.get(
   requireInternalServiceToken,
   validate(internalCameraLookupQuerySchema, "query"),
   cameraController.lookupInternalCamera,
+);
+
+cameraRouter.post(
+  "/internal/events/site-deleted",
+  requireInternalServiceToken,
+  validate(internalSiteDeletedEventSchema),
+  cameraController.handleInternalSiteDeleted,
+);
+
+cameraRouter.post(
+  "/internal/events/zone-deleted",
+  requireInternalServiceToken,
+  validate(internalZoneDeletedEventSchema),
+  cameraController.handleInternalZoneDeleted,
 );
 
 cameraRouter.post(

@@ -178,24 +178,24 @@ export class CameraEventConsumer {
   }
 
   /**
-   * Khởi chạy Kafka Consumer worker
+   * Đánh dấu sẵn sàng bộ điều phối sự kiện nội bộ Site/Zone (M2M + EventBus).
    */
   async start(): Promise<void> {
     if (this.isRunning) return;
     this.isRunning = true;
     console.log(
-      `[Kafka Consumer] Subscribed to topics: ${this.subscribedTopics.join(", ")} (Group: ${this.consumerGroup})`,
+      `[Camera Event Dispatcher] Ready for Site/Zone lifecycle events: ${this.subscribedTopics.join(", ")} (Group: ${this.consumerGroup})`,
     );
   }
 
   /**
-   * Dừng Kafka Consumer worker gracefully
+   * Dừng bộ điều phối sự kiện gracefully
    */
   async stop(): Promise<void> {
     if (!this.isRunning) return;
     this.isRunning = false;
     console.log(
-      `[Kafka Consumer] Disconnected consumer group ${this.consumerGroup}`,
+      `[Camera Event Dispatcher] Stopped handler group ${this.consumerGroup}`,
     );
   }
 }

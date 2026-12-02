@@ -377,3 +377,15 @@ export const internalCameraLookupQuerySchema = z
   .refine((data) => Boolean(data.id || data.code), {
     message: "Cần cung cấp id hoặc code của camera để tra cứu nội bộ",
   });
+
+export const internalSiteDeletedEventSchema = z.object({
+  siteId: uuidSchema,
+  deletedAt: z.string().optional(),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export const internalZoneDeletedEventSchema = z.object({
+  zoneId: uuidSchema,
+  siteId: uuidSchema.optional(),
+  deletedAt: z.string().optional(),
+});

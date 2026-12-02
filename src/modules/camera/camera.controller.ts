@@ -383,6 +383,44 @@ export class CameraController {
       next(error);
     }
   };
+
+  handleInternalSiteDeleted = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const result = await this.service.handleSiteDeleted(
+        req.body,
+        "SITE_SERVICE_M2M",
+      );
+      res.json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  handleInternalZoneDeleted = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const result = await this.service.handleZoneDeleted(
+        req.body,
+        "SITE_SERVICE_M2M",
+      );
+      res.json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
 }
 
 export const cameraController = new CameraController();
