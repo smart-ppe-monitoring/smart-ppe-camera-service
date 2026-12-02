@@ -356,7 +356,8 @@ describe("Task BE-05: PPE Camera Management Service Suite", () => {
       const service = new CameraService(mockRepo);
       const config = await service.getCameraConfig("cam-uuid-1");
 
-      assert.equal(upsertCalled, true);
+      assert.equal(upsertCalled, false);
+      assert.equal((config as any).isDefault, true);
       assert.equal(config.captureFps, 10);
       assert.equal(config.resolution, "1920x1080");
       assert.equal(config.enabled, true);

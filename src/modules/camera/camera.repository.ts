@@ -1,3 +1,5 @@
+import { AppError } from "../../common/errors/app-error";
+import { ERROR_CODE } from "../../common/errors/error-code";
 import {
   cameraPrisma,
   DEFAULT_CAMERA_TRANSACTION_OPTIONS,
@@ -426,6 +428,38 @@ export class CameraRepository {
     return (this.db as any).cameraStream.delete({
       where: { id },
     });
+  }
+
+  async deleteCameraStreamAtomic(id: string, cameraId: string) {
+    return (this.db as any).$transaction(async (tx: any) => {
+      if (typeof tx.$queryRaw === "function") {
+        await tx.$queryRaw`SELECT id FROM cameras WHERE id = ${cameraId}::uuid AND deleted_at IS NULL FOR UPDATE`;
+      }
+      const streamCount = await tx.cameraStream.count({
+        where: { cameraId },
+      });
+      if (streamCount <= 1) {
+        throw new AppError(
+          "Không thể xóa luồng stream duy nhất của camera. Camera phải có ít nhất một luồng stream hoạt động.",
+          400,
+          ERROR_CODE.BAD_REQUEST,
+        );
+      }
+      try {
+        return await tx.cameraStream.delete({
+          where: { id },
+        });
+      } catch (err: any) {
+        if (err?.code === "P2025") {
+          throw new AppError(
+            "Không tìm thấy luồng stream của camera",
+            404,
+            ERROR_CODE.NOT_FOUND,
+          );
+        }
+        throw err;
+      }
+    }, DEFAULT_CAMERA_TRANSACTION_OPTIONS);
   }
 
   // ── Camera Health Log Operations ───────────────────────────────────────────

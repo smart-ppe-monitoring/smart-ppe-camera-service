@@ -617,16 +617,21 @@ export class CameraService {
 
     const config = await this.repository.findCameraConfig(cameraId);
     if (!config) {
-      const provisioned = await this.repository.upsertCameraConfig(cameraId, {
+      const defaultConfig = {
+        id: null,
+        cameraId,
         enabled: DEFAULT_CAMERA_CONFIG.enabled,
         captureFps: DEFAULT_CAMERA_CONFIG.captureFps,
         resolution: DEFAULT_CAMERA_CONFIG.resolution,
         processingEnabled: DEFAULT_CAMERA_CONFIG.processingEnabled,
+        roiPolygon: null,
+        roiPolygons: null,
         motionSensitivity: DEFAULT_CAMERA_CONFIG.motionSensitivity,
-      });
+        isDefault: true,
+      };
       return {
-        ...provisioned,
-        ...extractNormalizedRoi(provisioned),
+        ...defaultConfig,
+        ...extractNormalizedRoi(defaultConfig),
       };
     }
 
@@ -873,19 +878,23 @@ export class CameraService {
   ) {
     const stream = await this.findCameraStreamById(id, userContext);
 
-    // SEC-22: Không cho phép xóa stream duy nhất của camera, bảo đảm camera luôn có ít nhất 1 stream
-    const existingStreams = await this.repository.findStreamsByCameraId(
-      stream.cameraId || stream.camera?.id,
-    );
-    if (!existingStreams || existingStreams.length <= 1) {
-      throw new AppError(
-        "Không thể xóa luồng stream duy nhất của camera. Camera phải có ít nhất một luồng stream hoạt động.",
-        400,
-        ERROR_CODE.BAD_REQUEST,
-      );
-    }
+    const cameraId = stream.cameraId || stream.camera?.id;
 
-    const deleted = await this.repository.deleteCameraStream(id);
+    // SEC-22 / GRP-P2-02: Khóa nguyên tử trong transaction để chống TOCTOU khi xóa stream đồng thời
+    let deleted: any;
+    if (typeof (this.repository as any).deleteCameraStreamAtomic === "function") {
+      deleted = await (this.repository as any).deleteCameraStreamAtomic(id, cameraId);
+    } else {
+      const existingStreams = await this.repository.findStreamsByCameraId(cameraId);
+      if (!existingStreams || existingStreams.length <= 1) {
+        throw new AppError(
+          "Không thể xóa luồng stream duy nhất của camera. Camera phải có ít nhất một luồng stream hoạt động.",
+          400,
+          ERROR_CODE.BAD_REQUEST,
+        );
+      }
+      deleted = await this.repository.deleteCameraStream(id);
+    }
 
     // SEC-26: Bổ sung audit log bắt buộc khi xóa sub-stream
     await this.audit?.recordLog({
