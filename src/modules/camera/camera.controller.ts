@@ -12,6 +12,7 @@ import {
   InternalActiveStreamsQueryDto,
   InternalCameraLookupQueryDto,
   InternalCameraIdsQueryDto,
+  InternalCameraStatusCountsQueryDto,
 } from "./camera.dto";
 
 export class CameraController {
@@ -393,6 +394,23 @@ export class CameraController {
     try {
       const query = req.query as unknown as InternalCameraIdsQueryDto;
       const result = await this.service.findInternalCameraIds(query);
+      res.json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  getInternalStatusCounts = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const query = req.query as unknown as InternalCameraStatusCountsQueryDto;
+      const result = await this.service.getInternalStatusCounts(query);
       res.json({
         success: true,
         data: result,

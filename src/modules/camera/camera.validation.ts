@@ -392,6 +392,11 @@ export const internalCameraIdsQuerySchema = z
     },
   );
 
+export const internalCameraStatusCountsQuerySchema = z.object({
+  siteId: uuidSchema.optional(),
+  siteIds: optionalSiteIdsQuerySchema,
+});
+
 export const internalSiteDeletedEventSchema = z.object({
   siteId: uuidSchema,
   deletedAt: z.string().optional(),

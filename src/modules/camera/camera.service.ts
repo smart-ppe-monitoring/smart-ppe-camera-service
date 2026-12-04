@@ -17,6 +17,7 @@ import {
   InternalActiveCameraStreamDto,
   InternalCameraIdsQueryDto,
   InternalSiteCameraItemDto,
+  InternalCameraStatusCountsQueryDto,
   RoiPointDto,
   RoiPolygonItemDto,
 } from "./camera.dto";
@@ -1166,6 +1167,28 @@ export class CameraService {
       ),
     );
     return this.repository.findInternalCameraIdsBySites(siteIds);
+  }
+
+  /**
+   * Trả về tổng hợp trạng thái camera (total, online, offline) qua M2M trong 1 truy vấn groupBy duy nhất.
+   */
+  async getInternalStatusCounts(
+    query: InternalCameraStatusCountsQueryDto = {},
+  ) {
+    const siteIds = Array.from(
+      new Set(
+        [query.siteId, ...(query.siteIds || [])].filter(
+          (id): id is string => typeof id === "string" && id.trim().length > 0,
+        ),
+      ),
+    );
+    if (siteIds.length === 1) {
+      return this.repository.getStatusCounts({ siteId: siteIds[0] });
+    }
+    if (siteIds.length > 1) {
+      return this.repository.getStatusCounts({ siteIds });
+    }
+    return this.repository.getStatusCounts({});
   }
 }
 

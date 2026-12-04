@@ -150,6 +150,11 @@ export interface InternalSiteCameraItemDto {
   siteId: string;
 }
 
+export interface InternalCameraStatusCountsQueryDto {
+  siteId?: string;
+  siteIds?: string[];
+}
+
 export interface InternalCameraConfigDto {
   enabled: boolean;
   captureFps: number;
