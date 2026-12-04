@@ -140,6 +140,16 @@ export interface InternalCameraLookupQueryDto {
   code?: string;
 }
 
+export interface InternalCameraIdsQueryDto {
+  siteId?: string;
+  siteIds?: string[];
+}
+
+export interface InternalSiteCameraItemDto {
+  id: string;
+  siteId: string;
+}
+
 export interface InternalCameraConfigDto {
   enabled: boolean;
   captureFps: number;

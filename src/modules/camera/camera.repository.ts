@@ -19,6 +19,7 @@ import {
   CreateCameraHealthLogDto,
   CameraHealthLogQueryDto,
   CameraSiteCountDto,
+  InternalSiteCameraItemDto,
   PaginatedResultDto,
 } from "./camera.dto";
 import {
@@ -685,6 +686,26 @@ export class CameraRepository {
         config: true,
         streams: true,
       },
+    });
+  }
+
+  async findInternalCameraIdsBySites(
+    siteIds: string[],
+  ): Promise<InternalSiteCameraItemDto[]> {
+    if (siteIds.length === 0) {
+      return [];
+    }
+
+    return (this.db as any).camera.findMany({
+      where: {
+        deletedAt: null,
+        siteId: siteIds.length === 1 ? siteIds[0] : { in: siteIds },
+      },
+      select: {
+        id: true,
+        siteId: true,
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
   }
 }

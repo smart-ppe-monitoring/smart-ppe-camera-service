@@ -11,6 +11,7 @@ import {
   CameraCountsBySiteQueryDto,
   InternalActiveStreamsQueryDto,
   InternalCameraLookupQueryDto,
+  InternalCameraIdsQueryDto,
 } from "./camera.dto";
 
 export class CameraController {
@@ -375,6 +376,23 @@ export class CameraController {
     try {
       const query = req.query as unknown as InternalCameraLookupQueryDto;
       const result = await this.service.lookupInternalCamera(query);
+      res.json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  getInternalCameraIds = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const query = req.query as unknown as InternalCameraIdsQueryDto;
+      const result = await this.service.findInternalCameraIds(query);
       res.json({
         success: true,
         data: result,

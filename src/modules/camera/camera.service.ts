@@ -15,6 +15,8 @@ import {
   InternalActiveStreamsQueryDto,
   InternalCameraLookupQueryDto,
   InternalActiveCameraStreamDto,
+  InternalCameraIdsQueryDto,
+  InternalSiteCameraItemDto,
   RoiPointDto,
   RoiPolygonItemDto,
 } from "./camera.dto";
@@ -1148,6 +1150,22 @@ export class CameraService {
       );
     }
     return this.toInternalStreamDto(camera);
+  }
+
+  /**
+   * Trả về danh sách camera IDs thuộc các công trường qua M2M (mọi trạng thái, không giới hạn 100, không lộ streamUrl).
+   */
+  async findInternalCameraIds(
+    query: InternalCameraIdsQueryDto,
+  ): Promise<InternalSiteCameraItemDto[]> {
+    const siteIds = Array.from(
+      new Set(
+        [query.siteId, ...(query.siteIds || [])].filter(
+          (id): id is string => typeof id === "string" && id.trim().length > 0,
+        ),
+      ),
+    );
+    return this.repository.findInternalCameraIdsBySites(siteIds);
   }
 }
 

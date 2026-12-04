@@ -22,6 +22,7 @@ import {
   cameraCountsBySiteQuerySchema,
   internalActiveStreamsQuerySchema,
   internalCameraLookupQuerySchema,
+  internalCameraIdsQuerySchema,
   internalSiteDeletedEventSchema,
   internalZoneDeletedEventSchema,
 } from "./camera.validation";
@@ -69,6 +70,13 @@ cameraRouter.get(
   requireInternalServiceToken,
   validate(internalCameraLookupQuerySchema, "query"),
   cameraController.lookupInternalCamera,
+);
+
+cameraRouter.get(
+  "/internal/camera-ids",
+  requireInternalServiceToken,
+  validate(internalCameraIdsQuerySchema, "query"),
+  cameraController.getInternalCameraIds,
 );
 
 cameraRouter.post(
