@@ -35,6 +35,7 @@ import {
   AUDIT_TARGET_TYPE,
 } from "../../common/constants/audit-log.constant";
 import { resolveAndPinStreamHost } from "../../common/helpers/url.helper";
+import { formatPaginationMeta } from "../../common/helpers/pagination.helper";
 
 export interface UserContext {
   id?: string;
@@ -368,10 +369,10 @@ export class CameraService {
   }
 
   private assertSiteAccess(siteId?: string | null, user?: UserContext) {
-    if (!siteId) return;
     const allowed = this.getAllowedSiteIds(user);
     if (allowed === null) return;
-    if (allowed.length === 0 || !allowed.includes(siteId)) {
+    // Fail-closed: non-admin không được đi qua khi thiếu siteId đích hoặc siteId ngoài phạm vi
+    if (!siteId || !allowed.includes(siteId)) {
       throw new AppError(
         "Bạn không có quyền truy cập hoặc quản lý camera thuộc công trường này",
         403,
@@ -454,11 +455,11 @@ export class CameraService {
       } else if (allowedSiteIds.length > 1) {
         (scopedQuery as any).siteIds = allowedSiteIds;
       } else {
-        throw new AppError(
-          "Người dùng chưa được phân công công trường quản lý",
-          403,
-          ERROR_CODE.FORBIDDEN,
-        );
+        // Chưa được gán công trường -> trả trang rỗng (đồng bộ getStatusCounts & site-service GET /sites)
+        return {
+          data: [],
+          meta: formatPaginationMeta(Number(query.page) || 1, Number(query.limit) || 20, 0),
+        };
       }
     }
 
@@ -816,16 +817,12 @@ export class CameraService {
         ERROR_CODE.NOT_FOUND,
       );
     }
-    // SEC-27: Kiểm tra phân quyền theo siteId bảo vệ BOLA trên endpoint trực tiếp camera-streams
-    const siteId = stream.camera?.siteId;
-    if (siteId) {
-      this.assertSiteAccess(siteId, userContext);
-    } else if (stream.cameraId) {
-      const camera = await this.repository.findCameraById(stream.cameraId);
-      if (camera?.siteId) {
-        this.assertSiteAccess(camera.siteId, userContext);
-      }
+    // SEC-27: Kiểm tra phân quyền theo siteId bảo vệ BOLA trên endpoint trực tiếp camera-streams (fail-closed)
+    let siteId = stream.camera?.siteId;
+    if (!siteId && stream.cameraId) {
+      siteId = (await this.repository.findCameraById(stream.cameraId))?.siteId;
     }
+    this.assertSiteAccess(siteId, userContext);
     return sanitizeStreamEntity(stream);
   }
 

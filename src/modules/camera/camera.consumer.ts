@@ -26,8 +26,12 @@ export interface ConsumerProcessResult {
 }
 
 /**
- * CameraEventConsumer: Lắng nghe và xử lý các sự kiện phân tán từ Kafka Event Bus.
+ * CameraEventConsumer: Bộ điều phối xử lý sự kiện vòng đời Site/Zone (SITE_DELETED / ZONE_DELETED).
  * SEC-24: Ngăn chặn hiện tượng Orphaned Cameras khi Site hoặc Zone bị xóa trong smart-ppe-site-service.
+ *
+ * Kênh giao nhận bền vững: site-service ghi `camera_sync_outbox` cùng transaction xóa và relay retry
+ * (backoff lũy thừa) tới `POST /api/v1/cameras/internal/events/{site,zone}-deleted` (M2M). Handler idempotent
+ * (`deletedAt: null`) nên at-least-once an toàn khi một trong hai service restart. Service này không subscribe Kafka.
  */
 export class CameraEventConsumer {
   private isRunning = false;
@@ -178,13 +182,13 @@ export class CameraEventConsumer {
   }
 
   /**
-   * Đánh dấu sẵn sàng bộ điều phối sự kiện nội bộ Site/Zone (M2M + EventBus).
+   * Đánh dấu sẵn sàng bộ điều phối sự kiện Site/Zone (nhận qua M2M outbox relay của site-service).
    */
   async start(): Promise<void> {
     if (this.isRunning) return;
     this.isRunning = true;
     console.log(
-      `[Camera Event Dispatcher] Ready for Site/Zone lifecycle events: ${this.subscribedTopics.join(", ")} (Group: ${this.consumerGroup})`,
+      `[Camera Event Dispatcher] Ready for Site/Zone lifecycle events via M2M outbox relay (/internal/events/*): ${this.subscribedTopics.join(", ")}`,
     );
   }
 
