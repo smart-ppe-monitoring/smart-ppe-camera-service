@@ -8,12 +8,14 @@ import {
   UpdateCameraStreamDto,
   UpdateCameraConfigDto,
   CameraHealthLogQueryDto,
+  CameraAuditLogQueryDto,
   CameraCountsBySiteQueryDto,
   InternalActiveStreamsQueryDto,
   InternalCameraLookupQueryDto,
   InternalCameraIdsQueryDto,
   InternalCameraStatusCountsQueryDto,
 } from "./camera.dto";
+import { CAMERA_INTERNAL_ACTORS } from "../../common/constants/camera.constant";
 
 export class CameraController {
   private readonly service: CameraService;
@@ -83,6 +85,7 @@ export class CameraController {
       const result = await this.service.deleteCamera(id, req.user?.id, req.user);
       res.json({
         success: true,
+        message: "Xóa camera thành công",
         data: result,
       });
     } catch (error) {
@@ -132,7 +135,11 @@ export class CameraController {
       const result = await this.service.clearCameraConfig(id, req.user?.id, req.user);
       res.json({
         success: true,
-        data: result,
+        message: "Đã xóa cấu hình riêng của camera",
+        data: {
+          cameraId: result.cameraId,
+          deleted: result.deleted,
+        },
       });
     } catch (error) {
       next(error);
@@ -276,6 +283,7 @@ export class CameraController {
       );
       res.json({
         success: true,
+        message: "Xóa luồng stream camera thành công",
         data: result,
       });
     } catch (error) {
@@ -322,10 +330,36 @@ export class CameraController {
     }
   };
 
+  getCameraAuditLogs = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const { id } = req.params;
+      const query = req.query as unknown as CameraAuditLogQueryDto;
+      const result = await this.service.findAuditLogs(id, query, req.user);
+      res.json({
+        success: true,
+        data: result.data,
+        meta: result.meta,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   getStatusCounts = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const siteId = req.query.siteId as string | undefined;
-      const result = await this.service.getStatusCounts(siteId, req.user);
+      const includeBreakdown =
+        (req.query.includeBreakdown as unknown) === true ||
+        req.query.includeBreakdown === "true";
+      const result = await this.service.getStatusCounts(
+        siteId,
+        req.user,
+        includeBreakdown,
+      );
       res.json({
         success: true,
         data: result,
@@ -428,7 +462,7 @@ export class CameraController {
     try {
       const result = await this.service.handleSiteDeleted(
         req.body,
-        "SITE_SERVICE_M2M",
+        CAMERA_INTERNAL_ACTORS.SITE_SERVICE_M2M,
       );
       res.json({
         success: true,
@@ -447,7 +481,7 @@ export class CameraController {
     try {
       const result = await this.service.handleZoneDeleted(
         req.body,
-        "SITE_SERVICE_M2M",
+        CAMERA_INTERNAL_ACTORS.SITE_SERVICE_M2M,
       );
       res.json({
         success: true,

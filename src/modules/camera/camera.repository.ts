@@ -18,6 +18,7 @@ import {
   UpdateCameraConfigDto,
   CreateCameraHealthLogDto,
   CameraHealthLogQueryDto,
+  CameraAuditLogQueryDto,
   CameraSiteCountDto,
   InternalSiteCameraItemDto,
   PaginatedResultDto,
@@ -262,7 +263,7 @@ export class CameraRepository {
     // SEC-12: Chuyển sang soft delete, lưu giữ deletedAt và chuyển status sang OFFLINE
     // để bảo toàn toàn bộ camera_streams, camera_configs và camera_health_logs cho lưu vết pháp lý và audit
     return (this.db as any).camera.update({
-      where: { id },
+      where: { id, deletedAt: null },
       data: {
         deletedAt: new Date(),
         status: CAMERA_STATUS.OFFLINE,
@@ -558,13 +559,51 @@ export class CameraRepository {
     };
   }
 
-  async checkDatabaseHealth(): Promise<boolean> {
-    try {
-      await (this.db as any).$queryRaw`SELECT 1`;
-      return true;
-    } catch {
-      return false;
-    }
+  async createAuditLog(data: {
+    cameraId: string;
+    actorId?: string | null;
+    action: string;
+    details?: any;
+    ipAddress?: string | null;
+    userAgent?: string | null;
+  }) {
+    return (this.db as any).cameraAuditLog.create({
+      data: {
+        id: generateId(),
+        cameraId: data.cameraId,
+        actorId: data.actorId ?? null,
+        action: data.action,
+        details: data.details ?? undefined,
+        ipAddress: data.ipAddress ?? null,
+        userAgent: data.userAgent ?? null,
+      },
+    });
+  }
+
+  async findAuditLogs(
+    cameraId: string,
+    query: CameraAuditLogQueryDto = {},
+  ): Promise<PaginatedResultDto<any>> {
+    const page = query.page || 1;
+    const limit = query.limit || 20;
+    const { skip, take, page: safePage, limit: safeLimit } =
+      calculatePaginationSkip(page, limit);
+
+    const where = { cameraId };
+    const [total, data] = await Promise.all([
+      (this.db as any).cameraAuditLog.count({ where }),
+      (this.db as any).cameraAuditLog.findMany({
+        where,
+        skip,
+        take,
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    return {
+      data,
+      meta: formatPaginationMeta(safePage, safeLimit, total),
+    };
   }
 
   async getStatusCounts(siteFilter?: {
@@ -574,6 +613,26 @@ export class CameraRepository {
     total: number;
     online: number;
     offline: number;
+  }> {
+    const detailed = await this.getStatusCountsBreakdown(siteFilter);
+    return {
+      total: detailed.total,
+      online: detailed.online,
+      offline: detailed.offline,
+    };
+  }
+
+  async getStatusCountsBreakdown(siteFilter?: {
+    siteId?: string;
+    siteIds?: string[];
+  }): Promise<{
+    total: number;
+    online: number;
+    offline: number;
+    offlineOnly: number;
+    error: number;
+    maintenance: number;
+    connecting: number;
   }> {
     const where: any = { deletedAt: null };
     if (siteFilter?.siteId) {
@@ -593,6 +652,10 @@ export class CameraRepository {
     let total = 0;
     let online = 0;
     let offline = 0;
+    let offlineOnly = 0;
+    let error = 0;
+    let maintenance = 0;
+    let connecting = 0;
 
     for (const group of groups) {
       const count = group._count?._all ?? 0;
@@ -601,10 +664,19 @@ export class CameraRepository {
         online += count;
       } else {
         offline += count;
+        if (group.status === CAMERA_STATUS.ERROR || group.status === CAMERA_STATUS.DEGRADED) {
+          error += count;
+        } else if (group.status === CAMERA_STATUS.MAINTENANCE) {
+          maintenance += count;
+        } else if (group.status === CAMERA_STATUS.CONNECTING) {
+          connecting += count;
+        } else {
+          offlineOnly += count;
+        }
       }
     }
 
-    return { total, online, offline };
+    return { total, online, offline, offlineOnly, error, maintenance, connecting };
   }
 
   async getCountsBySite(siteFilter?: {

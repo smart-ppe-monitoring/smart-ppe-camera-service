@@ -10,6 +10,7 @@ import {
   UpdateCameraStreamDto,
   UpdateCameraConfigDto,
   CameraHealthLogQueryDto,
+  CameraAuditLogQueryDto,
   PingCameraResultDto,
   CameraSiteCountDto,
   InternalActiveStreamsQueryDto,
@@ -28,14 +29,20 @@ import {
   STREAM_STATUS,
   CAMERA_ROI_LIMITS,
   MASKED_STREAM_PASSWORD,
+  CAMERA_INTERNAL_ACTORS,
 } from "../../common/constants/camera.constant";
 import { ROLES } from "../../common/constants/role.constant";
+import { GATEWAY_HEADERS } from "../../common/constants/gateway.constant";
 import {
   AUDIT_ACTION,
   AUDIT_TARGET_TYPE,
 } from "../../common/constants/audit-log.constant";
-import { resolveAndPinStreamHost } from "../../common/helpers/url.helper";
+import {
+  parseCameraMediaFileId,
+  resolveAndPinStreamHost,
+} from "../../common/helpers/url.helper";
 import { formatPaginationMeta } from "../../common/helpers/pagination.helper";
+import { envConfig } from "../../config/env.config";
 
 export interface UserContext {
   id?: string;
@@ -232,6 +239,48 @@ export class DefaultCameraAuditLogger implements CameraAuditLogger {
 
 export const defaultCameraAuditLogger = new DefaultCameraAuditLogger();
 
+export class PrismaCameraAuditLogger implements CameraAuditLogger {
+  constructor(private readonly repository: CameraRepository = cameraRepository) {}
+
+  async recordLog(data: {
+    actorId?: string;
+    action: string;
+    targetType: string;
+    targetId: string;
+    details?: any;
+    ipAddress?: string;
+    userAgent?: string;
+  }): Promise<any> {
+    const logEntry = await defaultCameraAuditLogger.recordLog(data);
+    const isUuidTarget =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        data.targetId || "",
+      );
+    if (
+      data.targetType === AUDIT_TARGET_TYPE.PPE_CAMERA &&
+      isUuidTarget &&
+      typeof (this.repository as any).createAuditLog === "function"
+    ) {
+      try {
+        await (this.repository as any).createAuditLog({
+          cameraId: data.targetId,
+          actorId: data.actorId,
+          action: data.action,
+          details: data.details,
+          ipAddress: data.ipAddress,
+          userAgent: data.userAgent,
+        });
+      } catch (err: any) {
+        console.warn(
+          "[CameraService] Unable to persist camera audit log:",
+          err?.message || err,
+        );
+      }
+    }
+    return logEntry;
+  }
+}
+
 export interface StreamPingResult {
   reachable: boolean;
   latencyMs: number | null;
@@ -287,7 +336,11 @@ export async function probeStreamConnection(
       }
     }
 
-    const pinnedIp = await resolveAndPinStreamHost(parsed.hostname, dnsLookup);
+    const pinnedIp = await resolveAndPinStreamHost(
+      parsed.hostname,
+      dnsLookup,
+      envConfig.camera.pingAllowedCidrs,
+    );
 
     return await new Promise<StreamPingResult>((resolve) => {
       const socket = new net.Socket();
@@ -358,10 +411,42 @@ export class CameraService {
     this.pinger = pinger || probeStreamConnection;
   }
 
+  private async recordAudit(data: Parameters<CameraAuditLogger["recordLog"]>[0]) {
+    await this.audit?.recordLog(data);
+    if (this.audit !== defaultCameraAuditLogger) {
+      return;
+    }
+    const isUuidTarget =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        data.targetId || "",
+      );
+    if (
+      data.targetType === AUDIT_TARGET_TYPE.PPE_CAMERA &&
+      isUuidTarget &&
+      typeof (this.repository as any).createAuditLog === "function"
+    ) {
+      try {
+        await (this.repository as any).createAuditLog({
+          cameraId: data.targetId,
+          actorId: data.actorId,
+          action: data.action,
+          details: data.details,
+          ipAddress: data.ipAddress,
+          userAgent: data.userAgent,
+        });
+      } catch (err: any) {
+        console.warn(
+          "[CameraService] Unable to persist camera audit log:",
+          err?.message || err,
+        );
+      }
+    }
+  }
+
   // ── Site Scoping & Tenant Isolation (SEC-08) ──────────────────────────────
   private getAllowedSiteIds(user?: UserContext): string[] | null {
     if (!user) return null; // Unrestricted if no user context supplied (e.g. internal calls)
-    if (user.role === ROLES.ADMIN || user.role === "ADMIN") return null; // Admin unrestricted
+    if (user.role === ROLES.ADMIN) return null; // Admin unrestricted
     return [
       ...(user.siteId ? [user.siteId] : []),
       ...(Array.isArray(user.siteIds) ? user.siteIds : []),
@@ -409,7 +494,7 @@ export class CameraService {
     const created = await this.repository.createCamera(data);
 
     // Ghi AuditLog đăng ký camera
-    await this.audit?.recordLog({
+    await this.recordAudit({
       actorId,
       action: AUDIT_ACTION.REGISTER_PPE_CAMERA,
       targetType: AUDIT_TARGET_TYPE.PPE_CAMERA,
@@ -516,7 +601,7 @@ export class CameraService {
       );
     }
 
-    await this.audit?.recordLog({
+    await this.recordAudit({
       actorId,
       action: AUDIT_ACTION.UPDATE_PPE_CAMERA,
       targetType: AUDIT_TARGET_TYPE.PPE_CAMERA,
@@ -532,7 +617,7 @@ export class CameraService {
     const deleted = await this.repository.deleteCamera(id);
 
     // Ghi AuditLog xóa camera
-    await this.audit?.recordLog({
+    await this.recordAudit({
       actorId,
       action: AUDIT_ACTION.DELETE_PPE_CAMERA,
       targetType: AUDIT_TARGET_TYPE.PPE_CAMERA,
@@ -552,11 +637,11 @@ export class CameraService {
    */
   async handleSiteDeleted(
     payload: { siteId: string; reason?: string },
-    actorId = "SYSTEM",
+    actorId: string = CAMERA_INTERNAL_ACTORS.SYSTEM,
   ): Promise<{ affectedCount: number }> {
     if (!payload?.siteId) {
       throw new AppError(
-        "siteId is required for handleSiteDeleted",
+        "Thiếu tham số siteId khi xử lý sự kiện xóa công trường",
         400,
         ERROR_CODE.VALIDATION_ERROR,
       );
@@ -566,7 +651,7 @@ export class CameraService {
       payload.siteId,
     );
 
-    await this.audit?.recordLog({
+    await this.recordAudit({
       actorId,
       action: AUDIT_ACTION.DELETE_PPE_CAMERA,
       targetType: AUDIT_TARGET_TYPE.PPE_SITE,
@@ -587,11 +672,11 @@ export class CameraService {
    */
   async handleZoneDeleted(
     payload: { zoneId: string },
-    actorId = "SYSTEM",
+    actorId: string = CAMERA_INTERNAL_ACTORS.SYSTEM,
   ): Promise<{ affectedCount: number }> {
     if (!payload?.zoneId) {
       throw new AppError(
-        "zoneId is required for handleZoneDeleted",
+        "Thiếu tham số zoneId khi xử lý sự kiện xóa khu vực",
         400,
         ERROR_CODE.VALIDATION_ERROR,
       );
@@ -601,7 +686,7 @@ export class CameraService {
       payload.zoneId,
     );
 
-    await this.audit?.recordLog({
+    await this.recordAudit({
       actorId,
       action: AUDIT_ACTION.UPDATE_PPE_CAMERA,
       targetType: AUDIT_TARGET_TYPE.PPE_CAMERA,
@@ -659,7 +744,7 @@ export class CameraService {
     );
 
     // SEC-21: Ghi AuditLog bắt buộc khi thay đổi cấu hình AI an toàn lao động
-    await this.audit?.recordLog({
+    await this.recordAudit({
       actorId,
       action: AUDIT_ACTION.UPDATE_PPE_CAMERA_SAFETY_CONFIG,
       targetType: AUDIT_TARGET_TYPE.PPE_CAMERA,
@@ -691,7 +776,7 @@ export class CameraService {
       await (this.repository as any).deleteCameraConfig(cameraId);
     }
 
-    await this.audit?.recordLog({
+    await this.recordAudit({
       actorId,
       action: AUDIT_ACTION.DELETE_PPE_CAMERA_SAFETY_CONFIG,
       targetType: AUDIT_TARGET_TYPE.PPE_CAMERA,
@@ -738,7 +823,7 @@ export class CameraService {
       motionSensitivity: DEFAULT_CAMERA_CONFIG.motionSensitivity,
     });
 
-    await this.audit?.recordLog({
+    await this.recordAudit({
       actorId,
       action: AUDIT_ACTION.UPDATE_PPE_CAMERA_SAFETY_CONFIG,
       targetType: AUDIT_TARGET_TYPE.PPE_CAMERA,
@@ -785,7 +870,7 @@ export class CameraService {
     });
 
     // SEC-26: Bổ sung audit log bắt buộc khi tạo mới camera stream
-    await this.audit?.recordLog({
+    await this.recordAudit({
       actorId,
       action: AUDIT_ACTION.CREATE_PPE_CAMERA_STREAM,
       targetType: AUDIT_TARGET_TYPE.PPE_CAMERA_STREAM,
@@ -857,7 +942,7 @@ export class CameraService {
       maskedDetails.streamUrl = maskStreamCredentials(maskedDetails.streamUrl);
     }
 
-    await this.audit?.recordLog({
+    await this.recordAudit({
       actorId,
       action: AUDIT_ACTION.UPDATE_PPE_CAMERA_STREAM,
       targetType: AUDIT_TARGET_TYPE.PPE_CAMERA_STREAM,
@@ -897,7 +982,7 @@ export class CameraService {
     }
 
     // SEC-26: Bổ sung audit log bắt buộc khi xóa sub-stream
-    await this.audit?.recordLog({
+    await this.recordAudit({
       actorId,
       action: AUDIT_ACTION.DELETE_PPE_CAMERA_STREAM,
       targetType: AUDIT_TARGET_TYPE.PPE_CAMERA_STREAM,
@@ -913,17 +998,88 @@ export class CameraService {
   }
 
   // ── Health Probe & Ping Operations ─────────────────────────────────────────
+  private async probePrivateMediaVideo(
+    fileId: string,
+    siteId?: string | null,
+    timeoutMs = 3000,
+  ): Promise<StreamPingResult> {
+    const startTime = Date.now();
+    const token = envConfig.internalService.token;
+    if (!token) {
+      return {
+        reachable: false,
+        latencyMs: null,
+        errorMessage: "Chưa cấu hình token M2M để kiểm tra video nguồn camera",
+      };
+    }
+
+    const baseUrl = envConfig.media.serviceUrl.replace(/\/+$/, "");
+    const query = siteId ? `?siteId=${encodeURIComponent(siteId)}` : "";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(
+        `${baseUrl}/api/v1/files/internal/camera-videos/${encodeURIComponent(fileId)}/presign${query}`,
+        {
+          method: "GET",
+          headers: {
+            [GATEWAY_HEADERS.INTERNAL_SERVICE_TOKEN]: token,
+            ...(envConfig.gateway.internalSecret
+              ? { [GATEWAY_HEADERS.INTERNAL_SECRET]: envConfig.gateway.internalSecret }
+              : {}),
+          },
+          signal: controller.signal,
+        },
+      );
+      if (resp.ok) {
+        return {
+          reachable: true,
+          latencyMs: Math.max(1, Date.now() - startTime),
+          errorMessage: null,
+        };
+      }
+      return {
+        reachable: false,
+        latencyMs: null,
+        errorMessage:
+          resp.status === 404 || resp.status === 403
+            ? "Không tìm thấy video nguồn camera hoặc video không thuộc công trường này"
+            : `Dịch vụ Media phản hồi lỗi (${resp.status}) khi kiểm tra video nguồn`,
+      };
+    } catch {
+      return {
+        reachable: false,
+        latencyMs: null,
+        errorMessage: "Không thể kết nối tới dịch vụ Media để kiểm tra video nguồn",
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async pingCamera(
     id: string,
     userContext?: UserContext,
   ): Promise<PingCameraResultDto> {
-    const camera = await this.findCameraById(id, userContext);
+    // Đọc thực thể gốc từ repository (không dùng URL đã mask `***`) và tự assert siteId
+    const rawCamera = await this.repository.findCameraById(id);
+    if (!rawCamera) {
+      throw new AppError(
+        "Không tìm thấy camera",
+        404,
+        ERROR_CODE.NOT_FOUND,
+      );
+    }
+    this.assertSiteAccess(rawCamera.siteId, userContext);
+
     const checkedAt = new Date();
+    const rawStreamUrl =
+      typeof rawCamera.streamUrl === "string" ? rawCamera.streamUrl.trim() : "";
 
     // Kiểm tra định dạng cơ bản của streamUrl
-    if (!camera.streamUrl || camera.streamUrl.trim().length === 0) {
+    if (!rawStreamUrl) {
       const status: CameraStatus =
-        camera.status === CAMERA_STATUS.MAINTENANCE
+        rawCamera.status === CAMERA_STATUS.MAINTENANCE
           ? CAMERA_STATUS.MAINTENANCE
           : CAMERA_STATUS.ERROR;
       const latencyMs = null;
@@ -942,11 +1098,14 @@ export class CameraService {
       };
     }
 
-    // SEC-25: Kiểm tra kết nối TCP socket thực tế tới camera stream thay vì mock ngẫu nhiên
-    const probe = await this.pinger(camera.streamUrl, 2000);
+    const mediaFileId = parseCameraMediaFileId(rawStreamUrl);
+    // SEC-25: Nếu là URI media://<uuid> -> xác minh qua M2M Media Service; nếu là URL mạng -> TCP probe kèm SSRF pinning
+    const probe = mediaFileId
+      ? await this.probePrivateMediaVideo(mediaFileId, rawCamera.siteId)
+      : await this.pinger(rawStreamUrl, 2000);
 
     let status: CameraStatus;
-    if (camera.status === CAMERA_STATUS.MAINTENANCE) {
+    if (rawCamera.status === CAMERA_STATUS.MAINTENANCE) {
       status = CAMERA_STATUS.MAINTENANCE;
     } else if (probe.reachable) {
       status = CAMERA_STATUS.ONLINE;
@@ -1004,11 +1163,36 @@ export class CameraService {
   ) {
     if (query.cameraId) {
       await this.findCameraById(query.cameraId, userContext);
+    } else if (this.getAllowedSiteIds(userContext) !== null) {
+      throw new AppError(
+        "Bạn phải chỉ định camera cụ thể khi tra cứu nhật ký kết nối",
+        403,
+        ERROR_CODE.FORBIDDEN,
+      );
     }
     return this.repository.findHealthLogs(query);
   }
 
-  async getStatusCounts(siteId?: string, userContext?: UserContext) {
+  async findAuditLogs(
+    cameraId: string,
+    query: CameraAuditLogQueryDto,
+    userContext?: UserContext,
+  ) {
+    await this.findCameraById(cameraId, userContext);
+    if (typeof (this.repository as any).findAuditLogs === "function") {
+      return (this.repository as any).findAuditLogs(cameraId, query);
+    }
+    return {
+      data: [],
+      meta: formatPaginationMeta(query.page || 1, query.limit || 20, 0),
+    };
+  }
+
+  async getStatusCounts(
+    siteId?: string,
+    userContext?: UserContext,
+    includeBreakdown = false,
+  ) {
     const allowedSiteIds = this.getAllowedSiteIds(userContext);
     const siteFilter: { siteId?: string; siteIds?: string[] } = {};
 
@@ -1027,12 +1211,28 @@ export class CameraService {
       } else if (allowedSiteIds.length > 1) {
         siteFilter.siteIds = allowedSiteIds;
       } else {
-        return { total: 0, online: 0, offline: 0 };
+        return includeBreakdown
+          ? {
+              total: 0,
+              online: 0,
+              offline: 0,
+              offlineOnly: 0,
+              error: 0,
+              maintenance: 0,
+              connecting: 0,
+            }
+          : { total: 0, online: 0, offline: 0 };
       }
     } else if (siteId) {
       siteFilter.siteId = siteId;
     }
 
+    if (
+      includeBreakdown &&
+      typeof (this.repository as any).getStatusCountsBreakdown === "function"
+    ) {
+      return (this.repository as any).getStatusCountsBreakdown(siteFilter);
+    }
     return this.repository.getStatusCounts(siteFilter);
   }
 

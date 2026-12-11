@@ -38,7 +38,7 @@ export async function authMiddleware(
   const token = extractTokenFromRequest(req);
 
   if (!token) {
-    next(new AppError("Unauthorized", 401, ERROR_CODE.UNAUTHORIZED));
+    next(new AppError("Chưa xác thực hoặc thiếu token truy cập", 401, ERROR_CODE.UNAUTHORIZED));
     return;
   }
 
@@ -146,7 +146,9 @@ export async function authMiddleware(
       roleId: payload.roleId,
       siteId: typeof jwtPayload.siteId === "string" ? jwtPayload.siteId : undefined,
       siteIds: Array.isArray(jwtPayload.siteIds)
-        ? (jwtPayload.siteIds as string[])
+        ? (jwtPayload.siteIds as unknown[])
+            .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+            .map((s) => s.trim())
         : undefined,
       permissions: Array.isArray(payload.permissions) ? payload.permissions : [],
     };

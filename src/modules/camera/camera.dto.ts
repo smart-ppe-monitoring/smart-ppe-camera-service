@@ -107,6 +107,11 @@ export interface CameraHealthLogQueryDto {
   sortOrder?: "asc" | "desc";
 }
 
+export interface CameraAuditLogQueryDto {
+  page?: number;
+  limit?: number;
+}
+
 export interface PingCameraResultDto {
   cameraId: string;
   status: CameraStatus;

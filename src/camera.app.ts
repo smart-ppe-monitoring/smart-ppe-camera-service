@@ -11,7 +11,10 @@ import {
   cameraRouter,
   cameraStreamRouter,
 } from "./modules/camera/camera.route";
-import { rateLimitMiddleware } from "./middlewares/rate-limit.middleware";
+import {
+  rateLimitMiddleware,
+  isRateLimitRedisConnected,
+} from "./middlewares/rate-limit.middleware";
 import {
   requestIdMiddleware,
   requireGatewayOrigin,
@@ -115,12 +118,18 @@ export async function checkDatabaseHealth(force = false): Promise<boolean> {
 const healthHandler = async (_req: express.Request, res: express.Response) => {
   const isHealthy = await checkDatabaseHealth();
   const dbStatus = isHealthy ? "up" : "down";
+  const redisStatus = envConfig.redis.enabled
+    ? isRateLimitRedisConnected()
+      ? "up"
+      : "disconnected"
+    : "disabled";
 
   res.status(isHealthy ? 200 : 503).json({
     status: isHealthy ? "ok" : "degraded",
     service: "camera-service",
     checks: {
       database: dbStatus,
+      redis: redisStatus,
     },
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),

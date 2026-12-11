@@ -12,6 +12,7 @@ import cameraApp from "./camera.app";
 import { envConfig } from "./config/env.config";
 import { cameraPrisma } from "./database/camera.client";
 import { defaultCameraEventConsumer } from "./modules/camera/camera.consumer";
+import { closeRateLimitRedis } from "./middlewares/rate-limit.middleware";
 
 const PORT = envConfig.camera.port || 8892;
 
@@ -75,7 +76,14 @@ export async function handleCameraShutdown(signal: string): Promise<void> {
       });
     });
 
-    // 3. Disconnect database client
+    // 3. Close Redis & Disconnect database client
+    await closeRateLimitRedis().catch((err: any) => {
+      console.warn(
+        "[Camera Service] Error closing rate-limit Redis:",
+        err?.message || err,
+      );
+    });
+
     await cameraPrisma.$disconnect().catch((err: any) => {
       console.warn(
         "[Camera Service] Error disconnecting cameraPrisma:",
@@ -86,13 +94,27 @@ export async function handleCameraShutdown(signal: string): Promise<void> {
 
     clearTimeout(forceExitTimer);
     console.log("[Camera Service] Graceful shutdown completed.");
-    process.exit(0);
+    if (process.env.NODE_ENV !== "test" && !process.env.NODE_TEST_CONTEXT) {
+      process.exit(0);
+    }
   } catch (error) {
     console.error("[Camera Service] Error during graceful shutdown:", error);
     clearTimeout(forceExitTimer);
-    process.exit(1);
+    if (process.env.NODE_ENV !== "test" && !process.env.NODE_TEST_CONTEXT) {
+      process.exit(1);
+    }
   }
 }
 
 process.on("SIGTERM", () => void handleCameraShutdown("SIGTERM"));
 process.on("SIGINT", () => void handleCameraShutdown("SIGINT"));
+
+process.on("unhandledRejection", (reason: unknown) => {
+  console.error("[Camera Service] Unhandled Promise Rejection:", reason);
+  void handleCameraShutdown("unhandledRejection");
+});
+
+process.on("uncaughtException", (error: Error) => {
+  console.error("[Camera Service] Uncaught Exception:", error);
+  void handleCameraShutdown("uncaughtException");
+});

@@ -49,7 +49,7 @@ export function createRequireInternalServiceToken(
     if (!expectedToken || expectedToken.trim().length === 0) {
       next(
         new AppError(
-          "Internal service token is not configured",
+          "Dịch vụ chưa cấu hình khóa xác thực nội bộ",
           503,
           ERROR_CODE.SERVICE_UNAVAILABLE,
         ),
@@ -61,7 +61,7 @@ export function createRequireInternalServiceToken(
     if (!providedToken) {
       next(
         new AppError(
-          "Internal service authentication required",
+          "Yêu cầu xác thực dịch vụ nội bộ",
           401,
           ERROR_CODE.UNAUTHORIZED,
         ),
@@ -72,7 +72,7 @@ export function createRequireInternalServiceToken(
     if (!safeTokenMatch(expectedToken.trim(), providedToken)) {
       next(
         new AppError(
-          "Invalid internal service token",
+          "Token dịch vụ nội bộ không hợp lệ",
           403,
           ERROR_CODE.FORBIDDEN,
         ),

@@ -16,7 +16,7 @@ export const envSchema = z
     NODE_ENV: z
       .enum(["development", "production", "test"])
       .default("development"),
-    PORT: z.coerce.number().int().positive().default(9999),
+    PORT: z.coerce.number().int().positive().default(8892),
 
     // ── Database (Database-per-Service Architecture) ─────────────────────────
     IDENTITY_DATABASE_URL: z.string().optional(),
@@ -33,7 +33,7 @@ export const envSchema = z
     REPORTING_DATABASE_URL: z.string().optional(),
 
     // ── JWT ──────────────────────────────────────────────────────────────────
-    JWT_ALGORITHM: z.enum(["RS256", "HS256"]).default("RS256"),
+    JWT_ALGORITHM: z.enum(["RS256"]).default("RS256"),
     JWT_KEY_ID: z.string().default("template-be-auth-key-1"),
     JWT_PRIVATE_KEY: z.string().default(""),
     JWT_PUBLIC_KEY: z.string().default(""),
@@ -137,6 +137,8 @@ export const envSchema = z
     CAMERA_PORT: z.coerce.number().int().positive().default(8892),
     CAMERA_SERVICE_STANDALONE: z.string().default("false"),
     CAMERA_SERVICE_URL: z.string().default("http://localhost:8892"),
+    CAMERA_PING_ALLOWED_CIDRS: z.string().default(""),
+    ALLOWED_STREAM_ORIGINS: z.string().default(""),
 
     // ── Incident Management Service (Database-per-Service Architecture :8893) ─
     INCIDENT_PORT: z.coerce.number().int().positive().default(8893),
@@ -419,6 +421,16 @@ export const envConfig = {
     port: _env.CAMERA_PORT,
     standalone: _env.CAMERA_SERVICE_STANDALONE === "true",
     serviceUrl: _env.CAMERA_SERVICE_URL,
+    pingAllowedCidrs: _env.CAMERA_PING_ALLOWED_CIDRS
+      ? _env.CAMERA_PING_ALLOWED_CIDRS.split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [],
+    allowedStreamOrigins: _env.ALLOWED_STREAM_ORIGINS
+      ? _env.ALLOWED_STREAM_ORIGINS.split(",")
+          .map((s) => s.trim().replace(/\/+$/, ""))
+          .filter(Boolean)
+      : [],
   },
   incident: {
     port: _env.INCIDENT_PORT,

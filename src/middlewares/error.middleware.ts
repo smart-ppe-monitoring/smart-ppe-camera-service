@@ -12,7 +12,7 @@ export function notFoundMiddleware(
   // LOW-01 Fix: Dùng req.path thay cho req.originalUrl để không để lộ query params nhạy cảm
   next(
     new AppError(
-      `Route ${req.method} ${req.path} not found`,
+      `Không tìm thấy tuyến API ${req.method} ${req.path}`,
       404,
       ERROR_CODE.NOT_FOUND,
     ),
@@ -33,7 +33,7 @@ export function errorMiddleware(
     }));
     res.status(422).json({
       success: false,
-      message: "Validation failed",
+      message: "Dữ liệu đầu vào không hợp lệ",
       code: ERROR_CODE.VALIDATION_ERROR,
       errors: formattedErrors,
     });
@@ -64,7 +64,7 @@ export function errorMiddleware(
   ) {
     res.status(400).json({
       success: false,
-      message: "Invalid JSON payload format",
+      message: "Định dạng JSON đầu vào không hợp lệ",
       code: ERROR_CODE.VALIDATION_ERROR,
     });
     return;
@@ -152,7 +152,7 @@ export function errorMiddleware(
 
   res.status(500).json({
     success: false,
-    message: "Internal server error",
+    message: "Lỗi hệ thống nội bộ",
     code: ERROR_CODE.INTERNAL_SERVER_ERROR,
   });
 }

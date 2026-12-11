@@ -10,6 +10,7 @@ import {
   streamIdParamSchema,
   updateCameraConfigSchema,
   cameraHealthLogQuerySchema,
+  cameraAuditLogQuerySchema,
   cameraStatusCountsQuerySchema,
   cameraCountsBySiteQuerySchema,
 } from "./camera.validation";
@@ -426,9 +427,40 @@ export function registerCameraOpenApi(): void {
       params: cameraIdParamSchema,
       query: cameraHealthLogQuerySchema,
     },
-    responses: {
+      responses: {
       200: {
         description: "Lấy lịch sử kết nối thành công",
+        content: {
+          "application/json": {
+            schema: z.object({
+              success: z.boolean(),
+              data: z.array(z.any()),
+              meta: z.object({
+                total: z.number(),
+                page: z.number(),
+                limit: z.number(),
+                totalPages: z.number(),
+              }),
+            }),
+          },
+        },
+      },
+    },
+  });
+
+  openapiRegistry.registerPath({
+    method: "get",
+    path: "/cameras/{id}/audit-logs",
+    tags: ["Cameras"],
+    summary: "Nhật ký tác động vòng đời camera",
+    security: [{ BearerAuth: [] }],
+    request: {
+      params: cameraIdParamSchema,
+      query: cameraAuditLogQuerySchema,
+    },
+    responses: {
+      200: {
+        description: "Lấy nhật ký tác động thành công",
         content: {
           "application/json": {
             schema: z.object({

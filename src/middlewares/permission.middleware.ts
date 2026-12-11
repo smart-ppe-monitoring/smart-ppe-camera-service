@@ -6,16 +6,21 @@ import { PERMISSIONS } from "../common/constants/permission.constant";
 
 export function resolveSatellitePermissions(req: Request): Set<string> {
   if (!req.user) {
-    throw new AppError("Unauthorized", 401, ERROR_CODE.UNAUTHORIZED);
+    throw new AppError("Chưa xác thực người dùng", 401, ERROR_CODE.UNAUTHORIZED);
   }
 
   let userPermissions = new Set<string>();
 
-  if (Array.isArray(req.user.permissions) && req.user.permissions.length > 0) {
+  if (
+    (!req.apiKey && Array.isArray(req.user.permissions)) ||
+    (req.apiKey &&
+      Array.isArray(req.user.permissions) &&
+      req.user.permissions.length > 0)
+  ) {
     userPermissions = new Set(req.user.permissions);
-  } else if (req.user.role === ROLES.ADMIN || req.user.role === "ADMIN") {
+  } else if (req.user.role === ROLES.ADMIN) {
     userPermissions = new Set(Object.values(PERMISSIONS));
-  } else if (req.user.role === ROLES.SAFETY_MANAGER || req.user.role === "SAFETY_MANAGER") {
+  } else if (req.user.role === ROLES.SAFETY_MANAGER) {
     userPermissions = new Set([
       PERMISSIONS.PPE_SITE_READ,
       PERMISSIONS.PPE_SITE_MANAGE,
@@ -41,7 +46,7 @@ export function resolveSatellitePermissions(req: Request): Set<string> {
       PERMISSIONS.FILE_UPLOAD,
       PERMISSIONS.FILE_MANAGE,
     ]);
-  } else if (req.user.role === ROLES.SAFETY_OFFICER || req.user.role === "SAFETY_OFFICER") {
+  } else if (req.user.role === ROLES.SAFETY_OFFICER) {
     userPermissions = new Set([
       PERMISSIONS.PPE_SITE_READ,
       PERMISSIONS.PPE_ZONE_READ,
@@ -86,13 +91,13 @@ export function requirePermission(...permissions: string[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     try {
       if (!req.user) {
-        return next(new AppError("Unauthorized", 401, ERROR_CODE.UNAUTHORIZED));
+        return next(new AppError("Chưa xác thực người dùng", 401, ERROR_CODE.UNAUTHORIZED));
       }
 
       const userPermissions = resolveSatellitePermissions(req);
 
       // SEC-03: Suppress Admin bypass when request is authenticated via API Key with restricted scopes
-      if (!req.apiKey && (req.user.role === ROLES.ADMIN || req.user.role === "ADMIN")) {
+      if (!req.apiKey && req.user.role === ROLES.ADMIN) {
         return next();
       }
 
@@ -118,13 +123,13 @@ export function requireAnyPermission(...permissions: string[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     try {
       if (!req.user) {
-        return next(new AppError("Unauthorized", 401, ERROR_CODE.UNAUTHORIZED));
+        return next(new AppError("Chưa xác thực người dùng", 401, ERROR_CODE.UNAUTHORIZED));
       }
 
       const userPermissions = resolveSatellitePermissions(req);
 
       // SEC-03: Suppress Admin bypass when request is authenticated via API Key with restricted scopes
-      if (!req.apiKey && (req.user.role === ROLES.ADMIN || req.user.role === "ADMIN")) {
+      if (!req.apiKey && req.user.role === ROLES.ADMIN) {
         return next();
       }
 

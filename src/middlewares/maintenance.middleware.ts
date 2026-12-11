@@ -2,6 +2,8 @@ import { Request, Response, NextFunction } from "express";
 import { AppError } from "../common/errors/app-error";
 import { ERROR_CODE } from "../common/errors/error-code";
 import { ROLES } from "../common/constants/role.constant";
+import { PERMISSIONS } from "../common/constants/permission.constant";
+import { SYSTEM_MAINTENANCE_STATUS } from "../common/constants/gateway.constant";
 import { getSharedRateLimitRedisClient } from "./rate-limit.middleware";
 
 export interface MaintenanceGuardOptions {
@@ -49,7 +51,10 @@ export function maintenanceGuard(options?: MaintenanceGuardOptions) {
             const raw = await redis.get("system:maintenance");
             if (raw) {
               const parsed = JSON.parse(raw);
-              if (parsed?.enabled === true || parsed?.status === "MAINTENANCE") {
+              if (
+                parsed?.enabled === true ||
+                parsed?.status === SYSTEM_MAINTENANCE_STATUS.MAINTENANCE
+              ) {
                 isMaintenance = true;
               }
             }
@@ -79,9 +84,8 @@ export function maintenanceGuard(options?: MaintenanceGuardOptions) {
       // Kiểm tra quyền Admin / Maintenance Bypass
       const isAdmin =
         req.user?.role === ROLES.ADMIN ||
-        req.user?.role === "ADMIN" ||
-        req.user?.permissions?.includes("MAINTENANCE_BYPASS") ||
-        req.user?.permissions?.includes("MAINTENANCE_MANAGE");
+        req.user?.permissions?.includes(PERMISSIONS.MAINTENANCE_BYPASS) ||
+        req.user?.permissions?.includes(PERMISSIONS.MAINTENANCE_MANAGE);
 
       if (isAdmin) {
         return next();

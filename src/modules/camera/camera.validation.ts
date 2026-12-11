@@ -6,7 +6,11 @@ import {
   STREAM_STATUS,
   CAMERA_ROI_LIMITS,
 } from "../../common/constants/camera.constant";
-import { isCloudMetadataOrLoopbackHost } from "../../common/helpers/url.helper";
+import {
+  isCloudMetadataOrLoopbackHost,
+  parseCameraMediaFileId,
+} from "../../common/helpers/url.helper";
+import { envConfig } from "../../config/env.config";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -25,7 +29,7 @@ export const streamIdParamSchema = z.object({
 });
 
 const CODE_REGEX = /^[A-Z0-9_-]+$/i;
-const STREAM_URL_REGEX = /^(rtsp|rtsps|http|https|hls|ws|wss):\/\/.+/i;
+const STREAM_URL_REGEX = /^(rtsp|rtsps|http|https):\/\/.+|^media:\/\/(?:camera-videos\/)?[0-9a-f-]{36}$/i;
 
 export const streamUrlSchema = z
   .string({ required_error: "Đường dẫn stream là bắt buộc" })
@@ -34,11 +38,20 @@ export const streamUrlSchema = z
   .max(1000, "Đường dẫn stream không được vượt quá 1000 ký tự")
   .regex(
     STREAM_URL_REGEX,
-    "Đường dẫn stream phải bắt đầu bằng giao thức hợp lệ (rtsp, rtsps, http, https, hls, ws, wss)",
+    "Đường dẫn stream phải bắt đầu bằng giao thức hợp lệ (rtsp, rtsps, http, https) hoặc URI video riêng tư (media://<uuid>)",
   )
   .refine((url) => {
+    if (parseCameraMediaFileId(url)) {
+      return true;
+    }
     try {
       const parsed = new URL(url);
+      if (
+        envConfig.camera.allowedStreamOrigins.length > 0 &&
+        envConfig.camera.allowedStreamOrigins.includes(parsed.origin)
+      ) {
+        return true;
+      }
       return !isCloudMetadataOrLoopbackHost(parsed.hostname);
     } catch {
       return false;
@@ -290,11 +303,10 @@ export const updateCameraConfigSchema = z
     "Cần cung cấp ít nhất một trường để cập nhật",
   );
 
-// ── Camera Health Log Schemas ────────────────────────────────────────────────
+// ── Camera Health & Audit Log Schemas ────────────────────────────────────────
 export const cameraHealthLogQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  cameraId: uuidSchema.optional(),
   status: z
     .enum([
       CAMERA_STATUS.ONLINE,
@@ -307,8 +319,17 @@ export const cameraHealthLogQuerySchema = z.object({
   sortOrder: z.enum(["asc", "desc"]).optional(),
 });
 
+export const cameraAuditLogQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 export const cameraStatusCountsQuerySchema = z.object({
   siteId: uuidSchema.optional(),
+  includeBreakdown: z
+    .enum(["true", "false"])
+    .transform((val) => val === "true")
+    .optional(),
 });
 
 const MAX_SITE_IDS_FILTER = 100;

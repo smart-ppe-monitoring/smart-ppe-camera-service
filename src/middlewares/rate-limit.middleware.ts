@@ -249,3 +249,19 @@ export const pingRateLimitMiddleware = createRateLimiter({
   maxRequests: 30,
   message: "Quá giới hạn tần suất kiểm tra sức khỏe camera, vui lòng thử lại sau",
 });
+
+export function isRateLimitRedisConnected(): boolean {
+  return isRedisConnected && sharedRedisClient !== null;
+}
+
+export async function closeRateLimitRedis(): Promise<void> {
+  if (!sharedRedisClient) return;
+  const client = sharedRedisClient;
+  sharedRedisClient = null;
+  isRedisConnected = false;
+  try {
+    await client.quit();
+  } catch {
+    client.disconnect();
+  }
+}

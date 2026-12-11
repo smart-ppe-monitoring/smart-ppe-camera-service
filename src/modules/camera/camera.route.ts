@@ -3,7 +3,10 @@ import { cameraController } from "./camera.controller";
 import { authMiddleware } from "../../middlewares/auth.middleware";
 import { maintenanceGuard } from "../../middlewares/maintenance.middleware";
 import { requireInternalServiceToken } from "../../middlewares/internal-auth.middleware";
-import { requirePermission } from "../../middlewares/permission.middleware";
+import {
+  requireAnyPermission,
+  requirePermission,
+} from "../../middlewares/permission.middleware";
 import { validate } from "../../middlewares/validate.middleware";
 import { pingRateLimitMiddleware } from "../../middlewares/rate-limit.middleware";
 import { PERMISSIONS } from "../../common/constants/permission.constant";
@@ -18,6 +21,7 @@ import {
   updateCameraStreamSchema,
   updateCameraConfigSchema,
   cameraHealthLogQuerySchema,
+  cameraAuditLogQuerySchema,
   cameraStatusCountsQuerySchema,
   cameraCountsBySiteQuerySchema,
   internalActiveStreamsQuerySchema,
@@ -197,7 +201,7 @@ cameraRouter.post(
   cameraController.createCameraStream,
 );
 
-// Camera Health & Ping
+// Camera Health, Audit Logs & Ping
 cameraRouter.get(
   "/:id/health-logs",
   authMiddleware,
@@ -206,6 +210,16 @@ cameraRouter.get(
   validate(cameraIdParamSchema, "params"),
   validate(cameraHealthLogQuerySchema, "query"),
   cameraController.getCameraHealthLogs,
+);
+
+cameraRouter.get(
+  "/:id/audit-logs",
+  authMiddleware,
+  maintenanceGuard(),
+  requireAnyPermission(PERMISSIONS.AUDIT_LOG_READ, PERMISSIONS.PPE_CAMERA_READ),
+  validate(cameraIdParamSchema, "params"),
+  validate(cameraAuditLogQuerySchema, "query"),
+  cameraController.getCameraAuditLogs,
 );
 
 cameraRouter.post(

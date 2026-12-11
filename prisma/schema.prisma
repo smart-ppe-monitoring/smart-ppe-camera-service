@@ -26,8 +26,10 @@ model Camera {
   streams    CameraStream[]
   config     CameraConfig?
   healthLogs CameraHealthLog[]
+  auditLogs  CameraAuditLog[]
 
   @@index([code])
+  @@index([zoneId])
   @@index([siteId, status])
   @@index([deletedAt])
   @@index([createdAt])
@@ -84,4 +86,20 @@ model CameraHealthLog {
 
   @@index([cameraId, checkedAt])
   @@map("camera_health_logs")
+}
+
+model CameraAuditLog {
+  id        String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  cameraId  String   @map("camera_id") @db.Uuid
+  actorId   String?  @map("actor_id") @db.Uuid
+  action    String   @db.VarChar(80)
+  details   Json?
+  ipAddress String?  @map("ip_address") @db.VarChar(64)
+  userAgent String?  @map("user_agent") @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  camera Camera @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+
+  @@index([cameraId, createdAt])
+  @@map("camera_audit_logs")
 }

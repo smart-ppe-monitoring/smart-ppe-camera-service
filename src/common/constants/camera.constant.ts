@@ -4,6 +4,7 @@ export const CAMERA_STATUS = {
   CONNECTING: "CONNECTING",
   ERROR: "ERROR",
   MAINTENANCE: "MAINTENANCE",
+  DEGRADED: "DEGRADED",
 } as const;
 
 export type CameraStatus = (typeof CAMERA_STATUS)[keyof typeof CAMERA_STATUS];
@@ -35,6 +36,13 @@ export const STREAM_STATUS = {
 export type StreamStatus = (typeof STREAM_STATUS)[keyof typeof STREAM_STATUS];
 
 export const MASKED_STREAM_PASSWORD = "***" as const;
+
+export const CAMERA_MEDIA_URI_PREFIX = "media://" as const;
+
+export const CAMERA_INTERNAL_ACTORS = {
+  SITE_SERVICE_M2M: "SITE_SERVICE_M2M",
+  SYSTEM: "SYSTEM",
+} as const;
 
 export const CAMERA_ROI_LIMITS = {
   MIN_POINTS: 3,

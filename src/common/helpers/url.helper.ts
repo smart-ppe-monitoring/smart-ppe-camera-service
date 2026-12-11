@@ -190,6 +190,86 @@ export function isCloudMetadataOrLoopbackHost(hostname: string): boolean {
   return false;
 }
 
+const CAMERA_MEDIA_URI_PATTERN = /^media:\/\/(?:camera-videos\/)?([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+
+/**
+ * Trích xuất UUID tệp video từ URI nội bộ `media://<fileId>`.
+ * Trả về `null` nếu URL không thuộc định dạng video riêng tư.
+ */
+export function parseCameraMediaFileId(url: string | null | undefined): string | null {
+  if (!url || typeof url !== "string") return null;
+  const match = url.trim().match(CAMERA_MEDIA_URI_PATTERN);
+  return match ? match[1] : null;
+}
+
+function ipv4ToInt(ip: string): number | null {
+  const parts = ip.split(".");
+  if (parts.length !== 4 || !parts.every((p) => /^\d+$/.test(p))) return null;
+  const octets = parts.map(Number);
+  if (octets.some((n) => n < 0 || n > 255 || isNaN(n))) return null;
+  return (((octets[0] << 24) | (octets[1] << 16) | (octets[2] << 8) | octets[3]) >>> 0);
+}
+
+function isIpInCidrs(ip: string, cidrs: string[] = []): boolean {
+  if (!cidrs || cidrs.length === 0) return false;
+  const ipInt = ipv4ToInt(ip);
+  for (const rawCidr of cidrs) {
+    const cidr = rawCidr.trim();
+    if (!cidr) continue;
+    const [baseIp, prefixStr] = cidr.split("/");
+    if (!baseIp) continue;
+    if (ipInt !== null) {
+      const baseInt = ipv4ToInt(baseIp);
+      if (baseInt === null) continue;
+      const prefix = prefixStr !== undefined ? Number(prefixStr) : 32;
+      if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) continue;
+      const mask = prefix === 0 ? 0 : ((0xffffffff << (32 - prefix)) >>> 0);
+      if ((ipInt & mask) === (baseInt & mask)) return true;
+    } else if (ip.toLowerCase() === baseIp.toLowerCase()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Kiểm tra IP nội bộ của Docker container (172.16.0.0/12) hoặc IPv6 ULA (fc00::/7)
+ * để chặn SSRF port-scan nội bộ khi ping camera. Nếu cấu hình CAMERA_PING_ALLOWED_CIDRS
+ * khớp tường minh thì cho phép.
+ */
+export function isBlockedInternalContainerIp(
+  ip: string,
+  allowedCidrs: string[] = [],
+): boolean {
+  const trimmed = ip.trim().toLowerCase().replace(/^\[|\]$/g, "").split("%")[0];
+  const embedded = extractEmbeddedIpv4(trimmed);
+  if (embedded) {
+    return isBlockedInternalContainerIp(embedded, allowedCidrs);
+  }
+  if (isIpInCidrs(trimmed, allowedCidrs)) {
+    return false;
+  }
+  const ipInt = ipv4ToInt(trimmed);
+  if (ipInt !== null) {
+    const oct1 = (ipInt >>> 24) & 0xff;
+    const oct2 = (ipInt >>> 16) & 0xff;
+    // 172.16.0.0/12 (mạng Docker bridge / internal container networks)
+    if (oct1 === 172 && oct2 >= 16 && oct2 <= 31) {
+      return true;
+    }
+    return false;
+  }
+  if (trimmed.includes(":")) {
+    const h = parseIpv6Hextets(trimmed);
+    if (!h) return true;
+    // fc00::/7 (IPv6 Unique Local Address)
+    if ((h[0] & 0xfe00) === 0xfc00) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Phân giải DNS cho streamUrl và ghim địa chỉ IP an toàn trước khi mở TCP socket (chống DNS Rebinding & SSRF).
  */
@@ -199,6 +279,7 @@ export async function resolveAndPinStreamHost(
     host: string,
     options: { all: boolean },
   ) => Promise<Array<{ address: string; family?: number }>>,
+  allowedCidrs: string[] = [],
 ): Promise<string> {
   if (!hostname || isCloudMetadataOrLoopbackHost(hostname)) {
     throw new Error("BLOCKED_STREAM_HOST");
@@ -212,7 +293,10 @@ export async function resolveAndPinStreamHost(
   const isIp =
     /^\d+\.\d+\.\d+\.\d+$/.test(unbracketed) || unbracketed.includes(":");
   if (isIp) {
-    if (isCloudMetadataOrLoopbackIp(unbracketed)) {
+    if (
+      isCloudMetadataOrLoopbackIp(unbracketed) ||
+      isBlockedInternalContainerIp(unbracketed, allowedCidrs)
+    ) {
       throw new Error("BLOCKED_STREAM_IP");
     }
     return unbracketed;
@@ -228,7 +312,11 @@ export async function resolveAndPinStreamHost(
   }
 
   for (const record of records) {
-    if (!record?.address || isCloudMetadataOrLoopbackIp(record.address)) {
+    if (
+      !record?.address ||
+      isCloudMetadataOrLoopbackIp(record.address) ||
+      isBlockedInternalContainerIp(record.address, allowedCidrs)
+    ) {
       throw new Error("BLOCKED_STREAM_RESOLVED_IP");
     }
   }
