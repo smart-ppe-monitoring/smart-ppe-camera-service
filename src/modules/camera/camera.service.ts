@@ -638,7 +638,7 @@ export class CameraService {
   async handleSiteDeleted(
     payload: { siteId: string; reason?: string },
     actorId: string = CAMERA_INTERNAL_ACTORS.SYSTEM,
-  ): Promise<{ affectedCount: number }> {
+  ): Promise<{ affectedCount: number; affectedCameraIds?: string[] }> {
     if (!payload?.siteId) {
       throw new AppError(
         "Thiếu tham số siteId khi xử lý sự kiện xóa công trường",
@@ -646,6 +646,11 @@ export class CameraService {
         ERROR_CODE.VALIDATION_ERROR,
       );
     }
+
+    const affectedCameraIds =
+      typeof (this.repository as any).findActiveCameraIdsBySiteId === "function"
+        ? await (this.repository as any).findActiveCameraIdsBySiteId(payload.siteId)
+        : undefined;
 
     const affectedCount = await this.repository.softDeleteCamerasBySiteId(
       payload.siteId,
@@ -663,7 +668,10 @@ export class CameraService {
       },
     });
 
-    return { affectedCount };
+    return {
+      affectedCount,
+      ...(Array.isArray(affectedCameraIds) ? { affectedCameraIds } : {}),
+    };
   }
 
   /**

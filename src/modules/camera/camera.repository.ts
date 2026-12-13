@@ -271,6 +271,20 @@ export class CameraRepository {
     });
   }
 
+  async findActiveCameraIdsBySiteId(siteId: string): Promise<string[]> {
+    if (typeof (this.db as any).camera?.findMany !== "function") {
+      return [];
+    }
+    const rows = await (this.db as any).camera.findMany({
+      where: {
+        siteId,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    return Array.isArray(rows) ? rows.map((row: any) => row.id).filter(Boolean) : [];
+  }
+
   /**
    * SEC-24: Soft delete toàn bộ camera thuộc siteId khi site bị xóa trong smart-ppe-site-service.
    * Cập nhật deletedAt và status = OFFLINE để bảo toàn tính toàn vẹn dữ liệu và tránh orphaned cameras.
