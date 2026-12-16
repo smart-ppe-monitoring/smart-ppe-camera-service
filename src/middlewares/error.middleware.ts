@@ -25,6 +25,10 @@ export function errorMiddleware(
   res: Response,
   next: NextFunction,
 ): void {
+  if (res.headersSent) {
+    return next(error);
+  }
+
   // Bắt ZodError tập trung (RFC 7807 / 422)
   if (error instanceof ZodError) {
     const formattedErrors = error.errors.map((e) => ({
@@ -54,6 +58,18 @@ export function errorMiddleware(
       }
     }
     res.status(error.statusCode).json(payload);
+    return;
+  }
+
+  if (
+    (error as any)?.type === "entity.too.large" ||
+    (error as any)?.status === 413
+  ) {
+    res.status(413).json({
+      success: false,
+      message: "Request payload too large",
+      code: ERROR_CODE.VALIDATION_ERROR,
+    });
     return;
   }
 

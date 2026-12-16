@@ -11,15 +11,21 @@ export const KAFKA_TOPICS = {
   // Topic cốt lõi: AI Camera Engine bắn sự kiện vi phạm PPE
   PPE_VIOLATION_DETECTED: "ppe.violation.detected",
 
+  // Sự kiện vòng đời sự cố (Transactional Outbox -> Kafka)
+  PPE_INCIDENT_CREATED: "ppe.incident.created",
+  PPE_INCIDENT_ASSIGNED: "ppe.incident.assigned",
+  PPE_INCIDENT_STATUS_CHANGED: "ppe.incident.status_changed",
+  PPE_INCIDENT_COMMENTED: "ppe.incident.commented",
+
   // Sự kiện xử lý và đóng sự cố vi phạm
   PPE_INCIDENT_RESOLVED: "ppe.incident.resolved",
 
-  // Dead Letter Queue cho các tin nhắn lỗi / poison pills
-  PPE_DEAD_LETTER_QUEUE: "ppe.dead-letter-queue",
-
-  // SEC-24: Sự kiện vòng đời Site và Zone từ smart-ppe-site-service để đồng bộ xóa camera mồ côi
+  // Sự kiện đồng bộ xóa công trường / khu vực
   PPE_SITE_DELETED: "ppe.site.deleted",
   PPE_ZONE_DELETED: "ppe.zone.deleted",
+
+  // Dead Letter Queue cho các tin nhắn lỗi / poison pills
+  PPE_DEAD_LETTER_QUEUE: "ppe.dead-letter-queue",
 } as const;
 
 export type KafkaTopic = (typeof KAFKA_TOPICS)[keyof typeof KAFKA_TOPICS];
@@ -61,8 +67,8 @@ export type PPEDetectionClass =
   (typeof PPE_DETECTION_CLASS)[keyof typeof PPE_DETECTION_CLASS];
 
 export const KAFKA_CONSUMER_GROUPS = {
-  CAMERA_SERVICE: "ppe-camera-consumer-group",
   INCIDENT_SERVICE: "ppe-incident-consumer-group",
+  CAMERA_SERVICE: "ppe-camera-consumer-group",
   NOTIFICATION_SERVICE: "ppe-notification-consumer-group",
   REPORTING_SERVICE: "ppe-reporting-consumer-group",
   AUDIT_LOGGER: "ppe-audit-consumer-group",

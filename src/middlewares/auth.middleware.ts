@@ -5,17 +5,21 @@ import { AppError } from "../common/errors/app-error";
 import { ERROR_CODE } from "../common/errors/error-code";
 import { JWT_PURPOSE, JWT_ALGORITHM } from "../common/constants/jwt.constant";
 import { defaultJwksResolver } from "../common/helpers/jwks.helper";
-import { isTokenRevoked } from "../common/helpers/token-revocation.helper";
+import {
+  isTokenRevoked,
+  registerRevocationRedisProvider,
+} from "../common/helpers/token-revocation.helper";
+import { getSharedRateLimitRedisClient } from "./rate-limit.middleware";
+
+registerRevocationRedisProvider(getSharedRateLimitRedisClient);
 
 export function extractTokenFromRequest(req: Request): string | undefined {
-  let token = req.cookies?.accessToken;
-  if (!token) {
-    const authHeader = req.headers?.authorization;
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      token = authHeader.split(" ")[1];
-    }
+  const authHeader = req.headers?.authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
   }
-  return token;
+  return req.cookies?.accessToken;
 }
 
 export async function authMiddleware(
@@ -23,9 +27,8 @@ export async function authMiddleware(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
-  // SEC-14: Nghiêm cấm truyền token qua query string (?token=... hoặc ?ticket=...) trên toàn bộ microservice
-  // nhằm triệt tiêu rò rỉ JWT token vào nhật ký truy cập (access logs), browser history và proxy logs (CWE-598)
-  if (req.query?.token || req.query?.ticket) {
+  // SEC-14: Nghiêm cấm truyền token qua query string (?token=, ?ticket=, ?access_token=)
+  if (req.query?.token || req.query?.ticket || req.query?.access_token) {
     next(
       new AppError(
         "Không được phép truyền token xác thực qua query string để tránh rò rỉ qua log và browser history",
@@ -83,7 +86,10 @@ export async function authMiddleware(
           algorithms: [JWT_ALGORITHM.RS256],
         });
       } catch (verifyErr) {
-        if (kidStr && jwksUri) {
+        const isTemporalError =
+          verifyErr instanceof jwt.TokenExpiredError ||
+          verifyErr instanceof jwt.NotBeforeError;
+        if (!isTemporalError && kidStr && jwksUri) {
           const refreshedKey = await defaultJwksResolver.resolveKey(
             jwksUri,
             kidStr,
@@ -143,11 +149,14 @@ export async function authMiddleware(
     // Immediate Redis revocation check (fail-open if Redis unavailable)
     const resolvedUserId = payload.id || payload.sub;
     if (
-      await isTokenRevoked({
-        userId: resolvedUserId,
-        roleId: payload.roleId,
-        iat: payload.iat,
-      })
+      await isTokenRevoked(
+        {
+          userId: resolvedUserId,
+          roleId: payload.roleId,
+          iat: payload.iat,
+        },
+        getSharedRateLimitRedisClient(),
+      )
     ) {
       next(
         new AppError(
@@ -164,13 +173,13 @@ export async function authMiddleware(
       email: payload.email,
       role: payload.role,
       roleId: payload.roleId,
-      siteId: typeof jwtPayload.siteId === "string" ? jwtPayload.siteId : undefined,
+      siteId: typeof jwtPayload.siteId === "string" ? jwtPayload.siteId : null,
       siteIds: Array.isArray(jwtPayload.siteIds)
         ? (jwtPayload.siteIds as unknown[])
             .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
             .map((s) => s.trim())
         : undefined,
-      permissions: Array.isArray(payload.permissions) ? payload.permissions : [],
+      permissions: Array.isArray(payload.permissions) ? payload.permissions : undefined,
     };
 
     next();

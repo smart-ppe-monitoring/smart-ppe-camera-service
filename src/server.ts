@@ -38,7 +38,10 @@ export const server = cameraApp.listen(PORT, () => {
 
 let isShuttingDown = false;
 
-export async function handleCameraShutdown(signal: string): Promise<void> {
+export async function handleCameraShutdown(
+  signal: string,
+  exitCode: number = 0,
+): Promise<void> {
   if (isShuttingDown) return;
   isShuttingDown = true;
 
@@ -95,7 +98,7 @@ export async function handleCameraShutdown(signal: string): Promise<void> {
     clearTimeout(forceExitTimer);
     console.log("[Camera Service] Graceful shutdown completed.");
     if (process.env.NODE_ENV !== "test" && !process.env.NODE_TEST_CONTEXT) {
-      process.exit(0);
+      process.exit(exitCode);
     }
   } catch (error) {
     console.error("[Camera Service] Error during graceful shutdown:", error);
@@ -106,15 +109,15 @@ export async function handleCameraShutdown(signal: string): Promise<void> {
   }
 }
 
-process.on("SIGTERM", () => void handleCameraShutdown("SIGTERM"));
-process.on("SIGINT", () => void handleCameraShutdown("SIGINT"));
+process.on("SIGTERM", () => void handleCameraShutdown("SIGTERM", 0));
+process.on("SIGINT", () => void handleCameraShutdown("SIGINT", 0));
 
 process.on("unhandledRejection", (reason: unknown) => {
   console.error("[Camera Service] Unhandled Promise Rejection:", reason);
-  void handleCameraShutdown("unhandledRejection");
+  void handleCameraShutdown("unhandledRejection", 1);
 });
 
 process.on("uncaughtException", (error: Error) => {
   console.error("[Camera Service] Uncaught Exception:", error);
-  void handleCameraShutdown("uncaughtException");
+  void handleCameraShutdown("uncaughtException", 1);
 });

@@ -32,6 +32,51 @@ import {
   internalZoneDeletedEventSchema,
 } from "./camera.validation";
 
+// ── Internal M2M Camera Routes (/api/v1/cameras/internal) ─────────────────
+export const cameraInternalRouter = Router();
+
+cameraInternalRouter.get(
+  "/active-streams",
+  requireInternalServiceToken,
+  validate(internalActiveStreamsQuerySchema, "query"),
+  cameraController.getInternalActiveStreams,
+);
+
+cameraInternalRouter.get(
+  "/lookup",
+  requireInternalServiceToken,
+  validate(internalCameraLookupQuerySchema, "query"),
+  cameraController.lookupInternalCamera,
+);
+
+cameraInternalRouter.get(
+  "/camera-ids",
+  requireInternalServiceToken,
+  validate(internalCameraIdsQuerySchema, "query"),
+  cameraController.getInternalCameraIds,
+);
+
+cameraInternalRouter.get(
+  "/status-counts",
+  requireInternalServiceToken,
+  validate(internalCameraStatusCountsQuerySchema, "query"),
+  cameraController.getInternalStatusCounts,
+);
+
+cameraInternalRouter.post(
+  "/events/site-deleted",
+  requireInternalServiceToken,
+  validate(internalSiteDeletedEventSchema),
+  cameraController.handleInternalSiteDeleted,
+);
+
+cameraInternalRouter.post(
+  "/events/zone-deleted",
+  requireInternalServiceToken,
+  validate(internalZoneDeletedEventSchema),
+  cameraController.handleInternalZoneDeleted,
+);
+
 // ── Camera Routes (/api/v1/cameras) ──────────────────────────────────────────
 export const cameraRouter = Router();
 

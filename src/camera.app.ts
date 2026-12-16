@@ -9,10 +9,12 @@ import {
 } from "./middlewares/error.middleware";
 import {
   cameraRouter,
+  cameraInternalRouter,
   cameraStreamRouter,
 } from "./modules/camera/camera.route";
 import {
   rateLimitMiddleware,
+  internalRateLimitMiddleware,
   isRateLimitRedisConnected,
 } from "./middlewares/rate-limit.middleware";
 import {
@@ -148,6 +150,18 @@ if (envConfig.nodeEnv !== "production") {
 }
 
 // 4. Mount Camera & Stream Routes
+// Internal M2M routes bypass requireGatewayOrigin (fail-closed via requireInternalServiceToken + Traefik block)
+cameraApp.use(
+  "/api/v1/cameras/internal",
+  internalRateLimitMiddleware,
+  cameraInternalRouter,
+);
+cameraApp.use(
+  "/cameras/internal",
+  internalRateLimitMiddleware,
+  cameraInternalRouter,
+);
+
 // Hỗ trợ dual-mount cả prefix /api/v1/cameras và /cameras khi qua Gateway hoặc gọi trực tiếp
 // SEC-10: Mount requireGatewayOrigin để ngăn chặn truy cập trực tiếp bypass API Gateway
 cameraApp.use(

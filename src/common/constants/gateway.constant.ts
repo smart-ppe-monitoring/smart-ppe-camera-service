@@ -31,8 +31,7 @@ export const GATEWAY_HEADERS = {
   INTERNAL_SECRET: "x-gateway-secret",
 
   /**
-   * Token nội bộ M2M dùng để xác thực các cuộc gọi service-to-service
-   * (vd: AI Service truy xuất stream RTSP gốc hoặc đẩy vi phạm về Incident Service).
+   * Token xác thực dịch vụ nội bộ M2M (Internal Service-to-Service).
    */
   INTERNAL_SERVICE_TOKEN: "x-internal-service-token",
 
@@ -100,10 +99,4 @@ export const GATEWAY_ROUTES = {
   AUDIT_LOGS: "/api/v1/audit-logs",
   AI_LIVE: "/api/live",
   AI_MODELS_LIVE: "/api/models",
-} as const;
-
-export const SYSTEM_MAINTENANCE_STATUS = {
-  MAINTENANCE: "MAINTENANCE",
-  READ_ONLY: "READ_ONLY",
-  ONLINE: "ONLINE",
 } as const;

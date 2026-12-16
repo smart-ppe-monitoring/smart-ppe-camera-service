@@ -19,7 +19,7 @@ export function getSharedRateLimitRedisClient(): IORedis | null {
   if (
     process.env.NODE_ENV === "test" ||
     Boolean(process.env.NODE_TEST_CONTEXT) ||
-    process.argv.some((arg) => arg.includes("test")) ||
+    process.env.npm_lifecycle_event === "test" ||
     !envConfig.redis.enabled
   ) {
     return null;
@@ -88,7 +88,8 @@ export function createRateLimiter(options: RateLimitOptions = {}) {
     const clientIp = req.ip || req.socket.remoteAddress || "unknown";
     // SEC-19: Chuẩn hóa route prefix loại bỏ tiền tố /api/v1 để triệt tiêu phân mảnh rate limit do dual-mount
     const rawPrefix = req.baseUrl || req.path || "";
-    const routePrefix = rawPrefix.replace(/^\/api\/v\d+/, "") || "/";
+    const routePrefix =
+      rawPrefix.replace(/^\/api\/v\d+/, "").replace(/\/+$/, "") || "/";
     const key = options.keyGenerator
       ? options.keyGenerator(req)
       : `${clientIp}:${routePrefix}`;
@@ -98,33 +99,31 @@ export function createRateLimiter(options: RateLimitOptions = {}) {
     const redis = options.redisClient ?? getSharedRateLimitRedisClient();
     if (!redis) {
       const record = requestCounts.get(key);
-
       if (!record || now > record.resetAt) {
+        if (requestCounts.size >= 50_000) {
+          for (const [k, v] of requestCounts.entries()) {
+            if (now > v.resetAt) requestCounts.delete(k);
+          }
+          if (requestCounts.size >= 50_000) {
+            const firstKey = requestCounts.keys().next().value;
+            if (firstKey !== undefined) requestCounts.delete(firstKey);
+          }
+        }
         const resetAt = now + windowMs;
         requestCounts.set(key, { count: 1, resetAt });
-
         res.setHeader("X-RateLimit-Limit", maxRequests);
         res.setHeader("X-RateLimit-Remaining", Math.max(0, maxRequests - 1));
         res.setHeader("X-RateLimit-Reset", Math.ceil(resetAt / 1000));
-
         next();
         return;
       }
-
       record.count += 1;
       const remaining = Math.max(0, maxRequests - record.count);
-      const resetTimeSeconds = Math.ceil(record.resetAt / 1000);
-
       res.setHeader("X-RateLimit-Limit", maxRequests);
       res.setHeader("X-RateLimit-Remaining", remaining);
-      res.setHeader("X-RateLimit-Reset", resetTimeSeconds);
-
+      res.setHeader("X-RateLimit-Reset", Math.ceil(record.resetAt / 1000));
       if (record.count > maxRequests) {
-        const retryAfterSeconds = Math.max(
-          1,
-          Math.ceil((record.resetAt - now) / 1000),
-        );
-        res.setHeader("Retry-After", retryAfterSeconds);
+        res.setHeader("Retry-After", Math.max(1, Math.ceil((record.resetAt - now) / 1000)));
         res.status(429).json({
           success: false,
           message,
@@ -132,7 +131,6 @@ export function createRateLimiter(options: RateLimitOptions = {}) {
         });
         return;
       }
-
       next();
       return;
     }
@@ -195,6 +193,15 @@ export function createRateLimiter(options: RateLimitOptions = {}) {
 
       const record = requestCounts.get(key);
       if (!record || now > record.resetAt) {
+        if (requestCounts.size >= 50_000) {
+          for (const [k, v] of requestCounts.entries()) {
+            if (now > v.resetAt) requestCounts.delete(k);
+          }
+          if (requestCounts.size >= 50_000) {
+            const firstKey = requestCounts.keys().next().value;
+            if (firstKey !== undefined) requestCounts.delete(firstKey);
+          }
+        }
         const resetAt = now + windowMs;
         requestCounts.set(key, { count: 1, resetAt });
         res.setHeader("X-RateLimit-Limit", maxRequests);
@@ -254,6 +261,15 @@ export const pingRateLimitMiddleware = createRateLimiter({
   windowMs: 60 * 1000,
   maxRequests: 30,
   message: "Quá giới hạn tần suất kiểm tra sức khỏe camera, vui lòng thử lại sau",
+});
+
+/**
+ * Rate Limiter dành riêng cho internal M2M endpoints (AI Live Engine đồng bộ nhiều camera từ 1 IP)
+ */
+export const internalRateLimitMiddleware = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 1200,
+  message: "Internal service rate limit exceeded",
 });
 
 export function isRateLimitRedisConnected(): boolean {

@@ -47,7 +47,7 @@ import { envConfig } from "../../config/env.config";
 export interface UserContext {
   id?: string;
   role?: string;
-  siteId?: string;
+  siteId?: string | null;
   siteIds?: string[];
 }
 
@@ -239,48 +239,6 @@ export class DefaultCameraAuditLogger implements CameraAuditLogger {
 
 export const defaultCameraAuditLogger = new DefaultCameraAuditLogger();
 
-export class PrismaCameraAuditLogger implements CameraAuditLogger {
-  constructor(private readonly repository: CameraRepository = cameraRepository) {}
-
-  async recordLog(data: {
-    actorId?: string;
-    action: string;
-    targetType: string;
-    targetId: string;
-    details?: any;
-    ipAddress?: string;
-    userAgent?: string;
-  }): Promise<any> {
-    const logEntry = await defaultCameraAuditLogger.recordLog(data);
-    const isUuidTarget =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-        data.targetId || "",
-      );
-    if (
-      data.targetType === AUDIT_TARGET_TYPE.PPE_CAMERA &&
-      isUuidTarget &&
-      typeof (this.repository as any).createAuditLog === "function"
-    ) {
-      try {
-        await (this.repository as any).createAuditLog({
-          cameraId: data.targetId,
-          actorId: data.actorId,
-          action: data.action,
-          details: data.details,
-          ipAddress: data.ipAddress,
-          userAgent: data.userAgent,
-        });
-      } catch (err: any) {
-        console.warn(
-          "[CameraService] Unable to persist camera audit log:",
-          err?.message || err,
-        );
-      }
-    }
-    return logEntry;
-  }
-}
-
 export interface StreamPingResult {
   reachable: boolean;
   latencyMs: number | null;
@@ -416,10 +374,15 @@ export class CameraService {
     if (this.audit !== defaultCameraAuditLogger) {
       return;
     }
-    const isUuidTarget =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-        data.targetId || "",
-      );
+    const uuidPattern =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const isUuidTarget = uuidPattern.test(data.targetId || "");
+    const isUuidActor = Boolean(data.actorId && uuidPattern.test(data.actorId));
+    const normalizedDetails =
+      data.actorId && !isUuidActor
+        ? { ...(data.details || {}), actorLabel: data.actorId }
+        : data.details;
+
     if (
       data.targetType === AUDIT_TARGET_TYPE.PPE_CAMERA &&
       isUuidTarget &&
@@ -428,9 +391,9 @@ export class CameraService {
       try {
         await (this.repository as any).createAuditLog({
           cameraId: data.targetId,
-          actorId: data.actorId,
+          actorId: isUuidActor ? data.actorId : null,
           action: data.action,
-          details: data.details,
+          details: normalizedDetails,
           ipAddress: data.ipAddress,
           userAgent: data.userAgent,
         });
@@ -697,7 +660,7 @@ export class CameraService {
     await this.recordAudit({
       actorId,
       action: AUDIT_ACTION.UPDATE_PPE_CAMERA,
-      targetType: AUDIT_TARGET_TYPE.PPE_CAMERA,
+      targetType: AUDIT_TARGET_TYPE.PPE_SITE,
       targetId: payload.zoneId,
       details: {
         event: "ZONE_DELETED_UNASSIGN_CAMERAS",
