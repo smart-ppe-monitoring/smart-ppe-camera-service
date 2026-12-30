@@ -184,7 +184,7 @@ describe("GRP-P1-01..04: Camera hardening regression suite", () => {
     }
 
     assert.equal(NOTIFICATION_CHANNEL.ZALO_BOT, "ZALO_BOT");
-    assert.equal(DEFAULT_SAFETY_CONFIG.CONFIRMATION_DURATION, 2);
-    assert.equal(DEFAULT_SAFETY_CONFIG.VEST_CONFIRMATION_DURATION, 4);
+    assert.equal(DEFAULT_SAFETY_CONFIG.confirmationDuration, 2);
+    assert.equal(DEFAULT_SAFETY_CONFIG.vestConfirmationDuration, 4);
   });
 });
