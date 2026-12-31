@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client-camera";
 import { ZodError } from "zod";
 import { AppError } from "../common/errors/app-error";
 import { ERROR_CODE } from "../common/errors/error-code";
+import { serviceLogger } from "../common/observability";
 
 export function notFoundMiddleware(
   req: Request,
@@ -164,7 +165,7 @@ export function errorMiddleware(
     rawRequestId && /^[a-zA-Z0-9_-]{1,64}$/.test(rawRequestId)
       ? rawRequestId
       : req.id || "no-request-id";
-  console.error(`[Unhandled Error][Request-ID: ${requestId}]`, error);
+  serviceLogger.error("unhandled_error", { requestId, error });
 
   res.status(500).json({
     success: false,

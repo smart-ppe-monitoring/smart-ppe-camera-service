@@ -1,7 +1,6 @@
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import morgan from "morgan";
 import cookieParser from "cookie-parser";
 import {
   errorMiddleware,
@@ -22,6 +21,7 @@ import {
   requireGatewayOrigin,
 } from "./middlewares/request-id.middleware";
 import { envConfig } from "./config/env.config";
+import { serviceLogger, serviceMetrics } from "./common/observability";
 import { cameraPrisma } from "./database/camera.client";
 import { buildOpenApiSpec } from "./config/openapi/openapi.registry";
 import { registerCameraOpenApi } from "./modules/camera/camera.openapi";
@@ -46,6 +46,8 @@ cameraApp.set("trust proxy", envConfig.trustProxy);
 
 // 1. Distributed Tracing & Security Headers
 cameraApp.use(requestIdMiddleware);
+cameraApp.use(serviceMetrics.middleware);
+cameraApp.get("/metrics", serviceMetrics.metricsHandler);
 cameraApp.use(
   helmet({
     contentSecurityPolicy: {
@@ -91,7 +93,22 @@ const corsOptions: cors.CorsOptions = {
   credentials: true,
 };
 cameraApp.use(cors(corsOptions));
-cameraApp.use(morgan(envConfig.nodeEnv === "production" ? "combined" : "dev"));
+cameraApp.use((req, res, next) => {
+  const startNs = process.hrtime.bigint();
+  res.on("finish", () => {
+    const durationMs = Number(process.hrtime.bigint() - startNs) / 1e6;
+    serviceLogger.httpAccess({
+      method: req.method,
+      url: req.originalUrl || req.url || "/",
+      statusCode: res.statusCode,
+      durationMs,
+      contentLength: res.getHeader("content-length") as string | number | undefined,
+      ip: req.ip,
+      userAgent: req.headers["user-agent"],
+    });
+  });
+  next();
+});
 cameraApp.use(express.json({ limit: "2mb" }));
 cameraApp.use(express.urlencoded({ extended: true, limit: "2mb" }));
 cameraApp.use(cookieParser());
